@@ -3,7 +3,7 @@
 
 **SentinelAI** เป็นแพลตฟอร์ม AI สำหรับช่วยวิเคราะห์และจัดลำดับความสำคัญของการแจ้งเตือนภัยคุกคามทางไซเบอร์ (Security Alerts) โดยผู้ใช้งานสามารถนำเข้าไฟล์แจ้งเตือนจาก **Wazuh** (JSON หรือ CSV) หรือกรอกข้อมูล Alert ด้วยตนเอง ให้ระบบประเมินความเสี่ยง วิเคราะห์เหตุการณ์ และแสดงผลเพื่อช่วยให้ผู้ดูแลระบบตัดสินใจตรวจสอบได้ง่ายขึ้น โดยเน้นหลักการ **Human-in-the-Loop** (AI ทำหน้าที่เป็นเครื่องมือช่วยวิเคราะห์ แต่การตัดสินใจสุดท้ายยังเป็นของผู้ใช้งาน)
 
-ระบบออกแบบในรูปแบบ **4 หน้าหลัก (ไม่ต้องมีเลขนำหน้าเมนู)** ไม่ต้องเข้าสู่ระบบหรือสมัครสมาชิก และจัดเก็บข้อมูลเฉพาะในช่วงการใช้งานปัจจุบัน (**Temporary Session**) เมื่อผู้ใช้งานดาวน์โหลดรายงาน PDF / CSV และกด **End Session (สิ้นสุด Session)** ระบบจะลบข้อมูลชั่วคราวทั้งหมดรวมถึง **Session Audit Log** ทันที
+ระบบออกแบบในรูปแบบ **4 หน้าหลัก** ใช้งานแบบเต็มหน้าจอ (**Full-Width Workspace**) ควบคุมการนำทางด้วย **Floating MagnificationDock** ด้านล่าง ไม่ต้องเข้าสู่ระบบหรือสมัครสมาชิก และจัดเก็บข้อมูลเฉพาะในช่วงการใช้งานปัจจุบัน (**Temporary Session 100%**) เมื่อผู้ใช้งานดาวน์โหลดรายงาน **PDF / Excel (`.xls`)** และกด **End Session (สิ้นสุด Session)** ระบบจะลบข้อมูลชั่วคราวทั้งหมดรวมถึง **Session Audit Log** และประวัติการนำเข้าออกทันทีโดยไม่มีข้อมูลตกค้าง
 
 ---
 
@@ -30,19 +30,19 @@
 5. **สร้างรายงาน (Generate Report)**
    - เมื่อยืนยันผลการวิเคราะห์แล้ว ผู้ใช้งานสามารถเปิดหน้า **`Report`** เพื่อดูตัวอย่างรายงานและดาวน์โหลดรายงานในรูปแบบ **PDF** หรือ **Excel (`.xls`)** ซึ่งประกอบด้วยข้อมูล Alert, คะแนนความเสี่ยง, ผลการวิเคราะห์จาก AI, ข้อมูล MITRE ATT&CK และผลการตรวจสอบของผู้ใช้งาน
 6. **สิ้นสุดการใช้งาน (End Session)**
-   - ระบบไม่ต้องการการเข้าสู่ระบบหรือสมัครสมาชิก และจะเก็บข้อมูลเฉพาะในช่วงการใช้งานปัจจุบัน (**Temporary Session**)
-   - เมื่อเสร็จสิ้น ผู้ใช้งานกดปุ่ม **End Session (สิ้นสุด Session)** บนแถบด้านบนหรือในหน้า **`Report`** ระบบจะลบข้อมูลชั่วคราวที่เกี่ยวข้องกับการวิเคราะห์ทั้งหมด รวมถึง **Session Audit Log** โดยผู้ใช้งานยังคงเก็บไฟล์รายงาน PDF / CSV ที่ดาวน์โหลดไว้ได้
+   - ระบบไม่ต้องการการเข้าสู่ระบบหรือสมัครสมาชิก และจะเก็บข้อมูลเฉพาะในช่วงการใช้งานปัจจุบัน (**Temporary Session 100%**)
+   - เมื่อเสร็จสิ้น ผู้ใช้งานกดปุ่ม **End Session (สิ้นสุด Session)** บนแถบด้านบน, แถบ Dock ด้านล่าง หรือในหน้า **`Report`** ระบบจะลบข้อมูลชั่วคราวที่เกี่ยวข้องกับการวิเคราะห์ทั้งหมดออกจากฐานข้อมูล (`SecurityAlert`, `AlertAnalysis`, `AnalystReviewRecord`, `ImportHistory`, `AuditLog`) และล้างหน้าจอทันที โดยผู้ใช้งานยังคงเก็บไฟล์รายงาน **PDF / Excel (`.xls`)** ที่ดาวน์โหลดลงเครื่องไว้ได้
 
 ---
 
-## 2. หน้าหลักของระบบ (4 หน้าหลัก)
+## 2. หน้าหลักของระบบ (4 หน้าหลัก — นำทางผ่าน Floating MagnificationDock)
 
-| หน้าหลักในเมนู (Sidebar) | หน้าที่และการทำงานหลัก |
+| หน้าหลักในเมนู (Floating Dock) | หน้าที่และการทำงานหลัก |
 | :--- | :--- |
-| **`Dashboard & Upload`** | แสดงภาพรวมข้อมูล Alert ใน Session ปัจจุบัน (`Total Alerts`, `Critical`, `High`, `Medium`, `Low`, กราฟสรุปผล) และส่วนอัปโหลดไฟล์ JSON / CSV หรือกรอกข้อมูล Alert ด้วยตนเอง |
-| **`Analysis Workspace`** | เลือก Alert จากตารางใน Session กดปุ่ม **Analyze** และดูรายละเอียดเหตุการณ์ (`Alert Details`), คะแนนความเสี่ยง (`Risk Score`), ผลวิเคราะห์ AI (`AI Analysis`) และข้อมูล `MITRE ATT&CK Mapping` ในหน้าเดียว |
+| **`Dashboard & Upload`** | แสดงภาพรวมข้อมูล Alert ใน Session ปัจจุบัน (`Total Alerts`, `Critical`, `High`, `Medium`, `Low`, กราฟสรุปผล, สถิติแหล่งที่มาของ Alert) และส่วนอัปโหลดไฟล์ JSON / CSV (รองรับหลายแหล่ง เช่น Wazuh, Splunk, Firewall/NetFlow, Suricata) หรือกรอกข้อมูล Alert ด้วยตนเอง |
+| **`Analysis Workspace`** | เลือก Alert จากตารางใน Session กดปุ่ม **Analyze** และดูรายละเอียดเหตุการณ์ (`Alert Details`), คะแนนความเสี่ยง (`Risk Score` + `scoring_breakdown`), ผลวิเคราะห์ AI พร้อมอ้างอิงหลักฐาน (`Evidence Citations`) และข้อมูล `MITRE ATT&CK Mapping` ในหน้าเดียว |
 | **`Analyst Review & Audit`** | ตรวจสอบผลวิเคราะห์ของ AI พิมพ์ชื่อผู้ตรวจสอบ ปรับระดับความเสี่ยงผ่าน Dropdown เพิ่มหมายเหตุ ยืนยันหรือแก้ไขผล และดูประวัติการใช้งานใน Session ปัจจุบัน (**Session Audit Log**) |
-| **`Report`** | แสดงตัวอย่างรายงาน ดาวน์โหลดรายงานในรูปแบบ **PDF** หรือ **CSV** และกดปุ่ม **End Session** เพื่อสิ้นสุด Session และลบข้อมูลชั่วคราวทั้งหมด |
+| **`Report`** | แสดงตัวอย่างรายงาน ดาวน์โหลดรายงานในรูปแบบ **PDF** (จัดหน้า A4 พร้อมสี) หรือ **Excel ตารางสี (`.xls`)** พร้อม KPI Banner และกดปุ่ม **End Session** เพื่อสิ้นสุด Session และลบข้อมูลชั่วคราวทั้งหมด |
 
 ---
 
@@ -50,15 +50,15 @@
 
 | ส่วนการทำงาน (Layer) | เทคโนโลยี / ไลบรารีที่ใช้ | หน้าที่และการทำงาน |
 | :--- | :--- | :--- |
-| **Frontend UI** | **React 18 + TypeScript** | พัฒนาเว็บแอปพลิเคชันแบบ Single-Page Application (SPA) 4 หน้าหลัก |
-| **Styling & Theme** | **Tailwind CSS + Lucide React Icons** | ออกแบบ UI สไตล์ High-Contrast Frosted Glass (เปิดเป็นธีมสว่าง Light Mode เป็นค่าเริ่มต้น และสลับเป็นโหมดมืด Dark Mode ได้ทันที) |
-| **Data Visualization** | **Recharts** | แสดงกราฟสถิติการแจ้งเตือน (Alert Trend, Severity Distribution, MITRE Tactics, Source Breakdown) |
-| **Frontend Build / Dev Server** | **TypeScript (`tsc`) + Custom Node ESM Bundler (`dev-server.mjs`)** | คอมไพล์และรัน Dev Server บนพอร์ต `3000` พร้อม Proxy ไปยัง `/api` ที่พอร์ต `8080` |
-| **Backend API Framework** | **Python 3 + FastAPI + Uvicorn** | ให้บริการ RESTful API สำหรับ Ingest, Analyze, Review, Audit Log, Evidence Images และ End Session Cleanup พร้อม Swagger Docs (`/docs`) |
+| **Frontend UI** | **React 18 + TypeScript** | พัฒนาเว็บแอปพลิเคชันแบบ Single-Page Application (SPA) 4 หน้าหลัก พร้อม **Floating `MagnificationDock`** (รองรับ Spring Physics บน Desktop และ Touch-Safe Zero-Flicker บนมือถือ) |
+| **Styling & Theme** | **Tailwind CSS + Lucide React Icons** | ออกแบบ UI สไตล์ **Deep Navy Blue Frosted Glass (`#1e3a8a` / `#1e40af`)** เปิดเป็น Light Mode ค่าเริ่มต้น และสลับเป็น Dark Mode ได้ทันที |
+| **Data Visualization** | **Recharts** | แสดงกราฟสถิติการแจ้งเตือน (Alert Trend, Severity Distribution, MITRE Tactics, Alert Source Distribution) |
+| **Frontend Build / Deployment** | **TypeScript (`tsc`) + Custom Node ESM Bundler (`dev-server.mjs`)** | รัน Dev Server พอร์ต `3000` (Proxy `/api` → `8080`) พร้อมสร้าง Bundle เดี่ยวพร้อม Cache-Busting (`?v=<timestamp>`) และ `browserFallbackEngine.ts` สำหรับรันบน **GitHub Pages** |
+| **Backend API Framework** | **Python 3 + FastAPI + Uvicorn** | ให้บริการ RESTful API สำหรับ Ingest (JSON/CSV), Analyze, Review, Audit Log และ End Session Complete Cleanup พร้อม Swagger Docs (`/docs`) |
 | **ORM & Data Validation** | **SQLAlchemy 2.0 + Pydantic v2** | จัดการโครงสร้างฐานข้อมูลและตรวจสอบความถูกต้องของข้อมูล (Schema Validation) |
-| **Database & Storage** | **SQLite (`sentinelai.db`) / PostgreSQL 16** | จัดเก็บข้อมูลระหว่าง Session และลบข้อมูลชั่วคราวรวมถึง Session Audit Log เมื่อกด End Session |
-| **AI & Threat Analysis** | **Deterministic Rule Engine + Hybrid AI Engine + MITRE Mapper** | คำนวณ Risk Score (0–100) รองรับ Wazuh Rule Level 0–16, สกัด IOC, จับคู่ MITRE ATT&CK และสรุปผลวิเคราะห์ภาษาไทยพร้อมอ้างอิงหลักฐาน (`evidence_citations`) |
-| **Automated Testing** | **Pytest (`TC01`–`TC14`)** | ทดสอบการนำเข้าข้อมูล, Deduplication, Risk Score (Wazuh Level 0–16, IOC Credibility, Context-Aware Classification), AI Analysis, MITRE Mapping และการจัดการข้อมูล |
+| **Database & Storage** | **SQLite (`sentinelai.db`) / PostgreSQL 16** | จัดเก็บข้อมูลระหว่าง Session และลบข้อมูลชั่วคราวทั้งหมดรวมถึง Session Audit Log (เหลือ `0` แถวทุกตาราง) เมื่อกด End Session |
+| **AI & Threat Analysis** | **Deterministic Rule Engine + Hybrid AI Engine + MITRE Mapper** | คำนวณ Risk Score (`0–100`) รองรับ Wazuh Rule Level `0–16`, สกัด IOC, จับคู่ MITRE ATT&CK และสรุปผลวิเคราะห์ภาษาไทยพร้อม `evidence_citations` (รองรับปลั๊กอินเสริม Gemini / OpenAI / Ollama) |
+| **Automated Testing** | **Pytest (`TC01`–`TC16`, 16/16 Passed)** | ทดสอบครบวงจร: Ingest, Deduplication, Risk Score, MITRE Mapping, Ground Truth (`Precision/Recall/F1`), End Session DB Wipe (`TC15`) และ LLM Adapter/Fallback (`TC16`) |
 
 ---
 
@@ -133,11 +133,14 @@ flowchart TD
 d:\fightikeeee\
 ├── README.md                                  # เอกสารภาพรวมระบบ ขั้นตอนการใช้งาน 6 ขั้นตอน โครงสร้าง 4 หน้าหลัก และคู่มือการรัน
 ├── docker-compose.yml                         # ไฟล์ตั้งค่า Docker Compose (PostgreSQL 16 + FastAPI Backend + Frontend)
+├── index.html                                 # ไฟล์ HTML สำหรับ GitHub Pages (สร้างอัตโนมัติพร้อม Cache-Buster ?v=<timestamp>)
+├── app.bundle.js                              # ไฟล์ JS Bundle สำหรับ GitHub Pages (สร้างอัตโนมัติจาก npm run build)
+├── .nojekyll                                  # ปิดการประมวลผล Jekyll บน GitHub Pages
 │
-├── datasets\                                  # ชุดข้อมูลตัวอย่างสำหรับทดสอบนำเข้าและวิเคราะห์
-│   ├── sample_wazuh_alerts.json               # ข้อมูลตัวอย่าง Wazuh Security Alerts รูปแบบ JSON
-│   ├── sample_security_logs.csv               # ข้อมูลตัวอย่าง Network / Host Security Logs รูปแบบ CSV
-│   └── evaluation_ground_truth.json           # ข้อมูลเฉลย Ground-Truth สำหรับคำนวณ Precision / Recall / F1-Score
+├── datasets\                                  # ชุดข้อมูลตัวอย่างสำหรับทดสอบนำเข้าและประเมินผล
+│   ├── sample_wazuh_alerts.json               # ข้อมูลตัวอย่าง Wazuh Security Alerts รูปแบบ JSON (7 รายการ)
+│   ├── sample_security_logs.csv               # ข้อมูลตัวอย่าง Multi-Source Security Logs รูปแบบ CSV (5 รายการ: CICIDS2017, Splunk, Wazuh)
+│   └── ground_truth_eval.json                 # ข้อมูลเฉลย Ground-Truth (12 เคส) สำหรับคำนวณ Precision / Recall / F1-Score
 │
 ├── docs\                                      # เอกสารประกอบโครงงาน
 │   ├── proposal.md                            # ข้อเสนอโครงงานและแผนการดำเนินงาน (Project Proposal & Roadmap)
@@ -154,69 +157,79 @@ d:\fightikeeee\
 │   │   ├── __init__.py                        # ตัวจัดการ Pure-Python Loader รองรับ Windows App Control Policy
 │   │   ├── main.py                            # จุดเริ่มต้นของ FastAPI, ตั้งค่า CORS, สร้างตาราง และ Seed ข้อมูลตัวอย่างเริ่มต้น
 │   │   ├── core\
-│   │   │   ├── config.py                      # ตั้งค่าตัวแปรแวดล้อม (DATABASE_URL, AI_PROVIDER, IOC_MODE, พาธโฟลเดอร์)
+│   │   │   ├── config.py                      # ตั้งค่าตัวแปรแวดล้อม (DATABASE_URL, AI_PROVIDER, GEMINI/OPENAI/OLLAMA, IOC_MODE)
 │   │   │   └── database.py                    # การเชื่อมต่อฐานข้อมูล SQLAlchemy Engine และ SessionLocal
 │   │   ├── models\
-│   │   │   ├── alert.py                       # โมเดลฐานข้อมูล (SecurityAlert, AlertAnalysis, AnalystReviewRecord, AuditLog, ImportHistory ฯลฯ)
+│   │   │   ├── alert.py                       # โมเดลฐานข้อมูล (SecurityAlert, AlertAnalysis, AnalystReviewRecord, AuditLog, ImportHistory)
 │   │   │   └── schemas.py                     # Pydantic Schemas สำหรับตรวจสอบ Request / Response ของทุก Endpoint
 │   │   ├── api\
-│   │   │   └── routes.py                      # รวม API Endpoints ทั้งหมด (Ingest JSON/CSV, Reanalyze, Analyst Decision, Evidence Images, Clear Temporary Session)
+│   │   │   └── routes.py                      # รวม API Endpoints ทั้งหมด (Ingest JSON/CSV, Reanalyze, Analyst Decision, Clear Temporary Session)
+│   │   ├── ai_engine\
+│   │   │   └── analyzer.py                    # Module 3: Built-in Deterministic Evidence AI Engine + อะแดปเตอร์ Gemini / OpenAI / Ollama พร้อม Fallback
+│   │   ├── rule_engine\
+│   │   │   └── evaluator.py                   # Module 4A: Rule-Based Risk Scoring (0–100, Wazuh 0–16, Context-Aware, IOC Credibility, Sub-Caps)
+│   │   ├── mitre_mapping\
+│   │   │   └── mapper.py                      # Module 4B: จับคู่พฤติกรรมการโจมตีเข้ากับ MITRE ATT&CK Technique & Tactic พร้อมหลักฐาน
 │   │   └── services\
 │   │       ├── normalizer.py                  # Module 1: ตรวจสอบความสมบูรณ์ แปลงโครงสร้าง JSON/CSV และคำนวณ SHA-256 Deduplication
-│   │       ├── ioc_enricher.py                # Module 2: สกัดและตรวจสอบ IP, Domain, File Hash กับฐานข้อมูล Threat Intel
-│   │       ├── ai_analyzer.py                 # Module 3: วิเคราะห์ Alert ด้วย AI สรุปเหตุการณ์ภาษาไทยพร้อมแนบหลักฐาน (evidence_citations)
-│   │       ├── risk_engine.py                 # Module 4A: คำนวณ Risk Score (0-100) และจัดระดับความสำคัญ (Critical / High / Medium / Low)
-│   │       ├── mitre_mapper.py                # Module 4B: จับคู่พฤติกรรมการโจมตีเข้ากับ MITRE ATT&CK Technique & Tactic
-│   │       ├── triage_pipeline.py             # ตัวประสานงาน Pipeline ทั้งหมด (Data Normalization -> Risk Scoring -> AI Analysis -> MITRE Mapping)
-│   │       └── evaluator.py                   # คำนวณค่าความแม่นยำ Precision, Recall, F1-Score เทียบกับ Ground Truth
+│   │       ├── ioc_enrichment.py              # Module 2: สกัดและตรวจสอบ IP, Domain, File Hash กับฐานข้อมูล Threat Intel
+│   │       └── triage_pipeline.py             # ตัวประสานงาน Pipeline ทั้งหมด (Normalization -> IOC -> MITRE -> Risk Scoring -> AI Analysis)
 │   └── tests\
-│       └── test_sentinel.py                   # ชุดทดสอบอัตโนมัติ 13 ข้อ (TC01–TC13)
+│       └── test_sentinel.py                   # ชุดทดสอบอัตโนมัติ 16 ข้อ (TC01–TC16: Ingest, Scoring, Ground Truth, End Session Wipe, LLM Adapters)
 │
 └── frontend\                                  # ระบบหน้าบ้าน (React 18 + TypeScript + Tailwind CSS)
     ├── Dockerfile                             # Dockerfile สำหรับสร้างอิมเมจ Frontend
     ├── package.json                           # รายการ Dependencies และคำสั่งสคริปต์ (npm run dev, npm run build)
-    ├── dev-server.mjs                         # Custom Node Dev Server (พอร์ต 3000) & Production Bundler
+    ├── dev-server.mjs                         # Custom Node Dev Server (พอร์ต 3000) & Production Bundler พร้อม Cache-Busting และธีม Deep Navy
     ├── index.html                             # ไฟล์ HTML หลักของเว็บแอปพลิเคชัน
     └── src\
         ├── main.tsx                           # จุดเริ่มต้นการเรนเดอร์ React Application
-        ├── App.tsx                            # ตัวจัดการสถานะหลักและหน้าจอทั้ง 4 หน้า (Dashboard & Upload, Analysis Workspace, Analyst Review & Audit, Report)
+        ├── App.tsx                            # ตัวจัดการสถานะหลักและหน้าจอทั้ง 4 หน้า (Full-Width Workspace + Floating MagnificationDock)
         ├── types\
-        │   └── index.ts                       # TypeScript Interfaces ทั้งหมด (SecurityAlert, AlertAnalysis, AuditLog, EvidenceImageAttachment ฯลฯ)
+        │   └── index.ts                       # TypeScript Interfaces ทั้งหมด (SecurityAlert, AlertAnalysis, AuditLog ฯลฯ)
         ├── services\
-        │   └── api.ts                         # ฟังก์ชันเรียกใช้งาน REST API ทั้งหมด
+        │   ├── api.ts                         # ฟังก์ชันเรียกใช้งาน REST API ทั้งหมดพร้อมระบบ Fallback อัตโนมัติ
+        │   └── browserFallbackEngine.ts       # เอนจินฝั่งเบราว์เซอร์สำหรับรันใช้งานบน GitHub Pages โดยไม่ต้องมี Backend
         ├── utils\
         │   ├── formatDateTime.ts              # ฟังก์ชันแปลงวันและเวลาเป็นรูปแบบภาษาไทย (UTC+7, ไม่มีวินาที)
-        │   └── reportExporter.ts              # ระบบส่งออกรายงานเป็นไฟล์ CSV และหน้าต่างพิมพ์รายงาน PDF พร้อมรูปภาพหลักฐาน
+        │   └── reportExporter.ts              # ระบบส่งออกรายงาน Excel ตารางสี (.xls) พร้อม KPI Banner และหน้าต่างพิมพ์รายงาน PDF (A4)
         ├── components\
+        │   ├── MagnificationDock.tsx          # แถบนำทาง Floating Dock สไตล์ macOS (Spring Physics บน Desktop / Touch-Safe บนมือถือ)
         │   └── SeverityBadge.tsx              # คอมโพเนนต์ป้ายแสดงระดับความเสี่ยง (Severity) และสถานะการตรวจสอบ (Review Status)
         ├── partials\
-        │   ├── Sidebar.tsx                    # แถบเมนูด้านซ้ายแสดง 4 หน้าหลักโดยไม่มีตัวเลขนำหน้า
-        │   └── Header.tsx                     # แถบด้านบนแสดงสถานะระบบ, เวลาปัจจุบัน, ค้นหาด่วน, ปุ่ม End Session และสลับธีมมืด/สว่าง
+        │   └── Header.tsx                     # แถบด้านบนแสดงโลโก้ SentinelAI, สถานะระบบ, เวลาปัจจุบัน, ค้นหาด่วน, ปุ่ม End Session และสลับธีมมืด/สว่าง
         └── pages\                             # คอมโพเนนต์ของทั้ง 4 หน้าหลัก
-            ├── IngestPage.tsx                 # ส่วนนำเข้าข้อมูลในหน้า Dashboard & Upload (อัปโหลด JSON/CSV, กรอก Alert เอง, ตรวจสอบข้อมูล)
+            ├── IngestPage.tsx                 # ส่วนนำเข้าข้อมูลในหน้า Dashboard & Upload (อัปโหลด JSON/CSV, กรอก Alert เอง, ล้างประวัติอัตโนมัติเมื่อ End Session)
             ├── SecurityAlertsPage.tsx         # ส่วนตารางเลือก Alert และแสดงรายละเอียดเหตุการณ์ในหน้า Analysis Workspace
-            ├── AlertDetailPage.tsx            # ส่วนผลวิเคราะห์ AI, Risk Score Breakdown, MITRE ATT&CK และแนบรูปภาพจุดน่าสงสัยในหน้า Analysis Workspace
-            ├── AnalystReviewPage.tsx          # ส่วนตรวจสอบผล พิมพ์ชื่อผู้ตรวจสอบ ปรับระดับความเสี่ยง เพิ่มหมายเหตุ และแนบรูปหลักฐานในหน้า Analyst Review & Audit
-            ├── AuditTrailPage.tsx             # ส่วนแสดงประวัติการใช้งานใน Session ปัจจุบัน (Session Audit Log) ในหน้า Analyst Review & Audit
-            └── ReportsPage.tsx                # หน้า Report สำหรับแสดงตัวอย่างรายงาน ดาวน์โหลด PDF / CSV และกดปุ่ม End Session
+            ├── AlertDetailPage.tsx            # ส่วนผลวิเคราะห์ AI, Evidence Citations, Risk Score Breakdown และ MITRE ATT&CK Mapping
+            ├── AnalystReviewPage.tsx          # ส่วนตรวจสอบผล พิมพ์ชื่อผู้ตรวจสอบ ปรับระดับความเสี่ยง เพิ่มหมายเหตุ และยืนยันผล
+            ├── AuditTrailPage.tsx             # ส่วนแสดงประวัติการใช้งานใน Session ปัจจุบัน (Session Audit Log)
+            └── ReportsPage.tsx                # หน้า Report สำหรับแสดงตัวอย่างรายงาน ดาวน์โหลด PDF / Excel (.xls) และกดปุ่ม End Session
 ```
 
 ---
 
-## 6. เอกสารประกอบโครงการ (Project Documentation)
+## 6. ผลการทดสอบอัตโนมัติและเอกสารประกอบโครงการ (Test Results & Documentation)
+- **Automated Test Suite (`pytest`):** ผ่านครบ **`16 / 16` Test Cases (`TC01`–`TC16`)**
+- **Ground Truth Evaluation ([ground_truth_eval.json](file:///d:/fightikeeee/datasets/ground_truth_eval.json), `N = 12`):**
+  - **Precision:** `100.0%` (`TP = 10, FP = 0`) | **Recall:** `100.0%` (`TN = 2, FN = 0`) | **F1-Score:** `100.0%`
+  - **Severity Exact Match:** `91.7%` (11/12) | **MITRE Mapping Accuracy:** `100.0%` (12/12)
 - [Project Proposal & Roadmap](file:///d:/fightikeeee/docs/proposal.md)
 - [Software Requirement Specification (SRS)](file:///d:/fightikeeee/docs/requirements_srs.md)
 - [System Architecture & Temporary Session Workflow Diagram](file:///d:/fightikeeee/docs/architecture.md)
-- [Test Cases (TC01–TC13) & Evaluation Metrics Report](file:///d:/fightikeeee/docs/test_report.md)
+- [Test Cases & Evaluation Metrics Report](file:///d:/fightikeeee/docs/test_report.md)
 - [Installation Guide & SOC User Manual](file:///d:/fightikeeee/docs/user_manual.md)
 
 ---
 
 ## 7. การเริ่มต้นใช้งานอย่างรวดเร็ว (Quick Start)
 
-### วิธีที่ 1: รันบนเครื่องแบบ Local (FastAPI พอร์ต 8080 + Frontend Dev Server พอร์ต 3000)
+### วิธีที่ 1: ใช้งานออนไลน์ผ่าน GitHub Pages (ไม่ต้องติดตั้ง)
+- เปิดเบราว์เซอร์ไปที่: **`https://pumpkinjj23.github.io/SentinelAI/`** *(ทำงานผ่าน `browserFallbackEngine.ts` บนเบราว์เซอร์ได้ทันที)*
 
-1. **รันชุดทดสอบอัตโนมัติ (13 Test Cases) และเปิดเซิร์ฟเวอร์ Backend:**
+### วิธีที่ 2: รันบนเครื่องแบบ Local (FastAPI พอร์ต 8080 + Frontend Dev Server พอร์ต 3000)
+
+1. **รันชุดทดสอบอัตโนมัติ (16 Test Cases) และเปิดเซิร์ฟเวอร์ Backend:**
    ```powershell
    cd d:\fightikeeee\backend
    python -m pytest -q
@@ -234,7 +247,7 @@ d:\fightikeeee\
    - เว็บแอปพลิเคชัน (ผ่าน FastAPI Static Bundle): **`http://localhost:8080`**
    - เอกสาร REST API (Swagger UI): **`http://localhost:8080/docs`**
 
-### วิธีที่ 2: รันด้วย Docker Compose
+### วิธีที่ 3: รันด้วย Docker Compose
 ```powershell
 cd d:\fightikeeee
 docker compose up --build -d
