@@ -10,7 +10,6 @@ import {
   Printer,
   Download,
   RefreshCw,
-  BookmarkCheck,
 } from 'lucide-react';
 import { SecurityAlert } from '../types';
 import { SeverityBadge, StatusBadge } from '../components/SeverityBadge';
@@ -33,7 +32,6 @@ interface AnalystReviewPageProps {
   onSelectAlert: (alert: SecurityAlert) => void;
   onDecisionSaved: (updated: SecurityAlert) => void;
   onGoToReports?: () => void;
-  onSaveReport?: (alert: SecurityAlert, note?: string) => void;
 }
 
 export const AnalystReviewPage: React.FC<AnalystReviewPageProps> = ({
@@ -43,7 +41,6 @@ export const AnalystReviewPage: React.FC<AnalystReviewPageProps> = ({
   onSelectAlert,
   onDecisionSaved,
   onGoToReports,
-  onSaveReport,
 }) => {
   const [queueFilter, setQueueFilter] = useState<'pending' | 'all'>('pending');
   const pendingAlerts = alerts.filter((a) => a.status === 'PENDING_REVIEW');
@@ -149,7 +146,7 @@ export const AnalystReviewPage: React.FC<AnalystReviewPageProps> = ({
             <span>ตรวจสอบผลวิเคราะห์ เพิ่มหมายเหตุ ยืนยันผล และดู Session Audit Log</span>
           </h2>
           <p className="text-sm font-medium text-slate-600 dark:text-slate-300 mt-1">
-            ครบทุกปุ่มการทำงานหลัก: <strong>Analyze</strong> (วิเคราะห์ซ้ำ), <strong>Review</strong> (ยืนยันผลและเพิ่มหมายเหตุ), <strong>Generate Report</strong>, <strong>Download PDF</strong> และ <strong>Save Report</strong> (เก็บเฉพาะรายงานที่เลือกบันทึก)
+            ครบทุกปุ่มการทำงานหลัก: <strong>Analyze</strong> (วิเคราะห์ซ้ำ), <strong>Review</strong> (ยืนยันผลและเพิ่มหมายเหตุ), <strong>Download PDF</strong> และ <strong>Download Excel</strong>
           </p>
         </div>
 
@@ -185,24 +182,6 @@ export const AnalystReviewPage: React.FC<AnalystReviewPageProps> = ({
             <Printer className="w-3.5 h-3.5 shrink-0" />
             Download PDF
           </button>
-
-          {/* 4. Save Report */}
-          {onSaveReport && (
-            <button
-              type="button"
-              onClick={() => {
-                onSaveReport(activeAlert, comment.trim() || undefined);
-                setFeedback({
-                  type: 'success',
-                  text: `บันทึกรายงาน ${activeAlert.alert_code} เก็บไว้ในหน้า Reports (Saved Reports) เรียบร้อยแล้ว!`,
-                });
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap"
-            >
-              <BookmarkCheck className="w-3.5 h-3.5 shrink-0" />
-              Save Report (เก็บเฉพาะรายงานนี้)
-            </button>
-          )}
 
           <button
             type="button"
@@ -514,22 +493,6 @@ export const AnalystReviewPage: React.FC<AnalystReviewPageProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-2.5">
-              {onSaveReport && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSaveReport(activeAlert, comment.trim() || undefined);
-                    setFeedback({
-                      type: 'success',
-                      text: `บันทึกรายงาน ${activeAlert.alert_code} เก็บไว้ในหน้า Reports (Saved Reports) เรียบร้อยแล้ว!`,
-                    });
-                  }}
-                  className="px-5 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-extrabold text-sm shadow-md shadow-purple-600/20 transition cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <BookmarkCheck className="w-4 h-4" />
-                  Save Report (บันทึกรายงานนี้เก็บไว้)
-                </button>
-              )}
               <button
                 type="submit"
                 disabled={submitting}

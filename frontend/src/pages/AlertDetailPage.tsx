@@ -10,7 +10,6 @@ import {
   ExternalLink,
   Printer,
   RefreshCw,
-  BookmarkCheck,
 } from 'lucide-react';
 import { SecurityAlert } from '../types';
 import { SeverityBadge, StatusBadge } from '../components/SeverityBadge';
@@ -30,7 +29,6 @@ interface AlertDetailPageProps {
   onSelectAlert: (alert: SecurityAlert) => void;
   onGoToReview: (alert: SecurityAlert) => void;
   onGoToReports?: () => void;
-  onSaveReport?: (alert: SecurityAlert, note?: string) => void;
   onConfirmed?: (updated: SecurityAlert) => void;
 }
 
@@ -42,7 +40,6 @@ export const AlertDetailPage: React.FC<AlertDetailPageProps> = ({
   onSelectAlert,
   onGoToReview,
   onGoToReports,
-  onSaveReport,
   onConfirmed,
   
 }) => {
@@ -181,22 +178,6 @@ export const AlertDetailPage: React.FC<AlertDetailPageProps> = ({
               <Printer className="w-3.5 h-3.5 shrink-0" />
               Download PDF
             </button>
-
-            {/* 5. Save Report */}
-            {onSaveReport && (
-              <button
-                onClick={() => {
-                  onSaveReport(activeAlert);
-                  setConfirmMsg(
-                    `บันทึกรายงาน ${activeAlert.alert_code} ลงในรายการ "รายงานที่บันทึกไว้ (Saved Reports)" เรียบร้อยแล้ว!`
-                  );
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap"
-              >
-                <BookmarkCheck className="w-3.5 h-3.5 shrink-0" />
-                Save Report (บันทึกรายงานนี้)
-              </button>
-            )}
           </div>
         </div>
       </div>

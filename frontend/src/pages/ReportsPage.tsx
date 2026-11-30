@@ -10,10 +10,9 @@ import {
   Wrench,
   Database,
   Crosshair,
-  BookmarkCheck,
   Trash2,
 } from 'lucide-react';
-import { DashboardSummary, SavedReportItem, SecurityAlert } from '../types';
+import { DashboardSummary, SecurityAlert } from '../types';
 import { SeverityBadge, StatusBadge } from '../components/SeverityBadge';
 import {
   exportAlertsToCSV,
@@ -24,9 +23,6 @@ import { formatThaiDateTime } from '../utils/formatDateTime';
 interface ReportsPageProps {
   summary: DashboardSummary | null;
   alerts: SecurityAlert[];
-  savedReports?: SavedReportItem[];
-  onSaveReport?: (alert: SecurityAlert, note?: string) => void;
-  onDeleteSavedReport?: (reportId: string) => void;
   onFinishAndClearTemp?: () => void;
   onSelectAlert: (alert: SecurityAlert) => void;
 }
@@ -34,9 +30,6 @@ interface ReportsPageProps {
 export const ReportsPage: React.FC<ReportsPageProps> = ({
   summary,
   alerts,
-  savedReports = [],
-  onSaveReport,
-  onDeleteSavedReport,
   onFinishAndClearTemp,
   onSelectAlert,
 }) => {
@@ -210,108 +203,6 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       </div>
 
       {/* ========================================================================
-          SAVED REPORTS SECTION (เก็บเฉพาะรายงานที่ผู้ใช้เลือกบันทึก Save Report)
-         ======================================================================== */}
-      <div className="sylva-glass-card rounded-[26px] p-6 space-y-4 border-2 border-purple-500/40">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700/80 pb-3">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-purple-700 dark:text-purple-400 block">
-              Report-Only Persistence Policy (เก็บเฉพาะรายงานที่ผู้ใช้เลือกบันทึก)
-            </span>
-            <h3 className="text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2 mt-0.5">
-              <BookmarkCheck className="w-5 h-5 text-purple-600 dark:text-purple-400 shrink-0" />
-              <span>รายงานที่ผู้ใช้เลือกบันทึกไว้ (Saved Reports — {savedReports.length} รายการ)</span>
-            </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-              ระบบเก็บเฉพาะรายงานที่คุณกดปุ่ม <strong>Save Report</strong> เท่านั้น เพื่อลดความซับซ้อนและสามารถกลับมาดาวน์โหลด PDF ได้ตลอดเวลาแม้จะลบข้อมูล Alert ชั่วคราวไปแล้ว
-            </p>
-          </div>
-        </div>
-
-        {savedReports.length === 0 ? (
-          <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-500 dark:text-slate-400">
-            ยังไม่มีรายงานที่กดบันทึก — คุณสามารถกดปุ่ม <strong>&ldquo;Save Report&rdquo;</strong> จากหน้า AI Analysis, หน้า Analyst Review หรือการ์ดรายงานด้านล่างเพื่อเก็บเฉพาะรายงานที่สำคัญไว้ที่นี่
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {savedReports.map((rep) => (
-              <div
-                key={rep.id}
-                className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-purple-300 dark:border-purple-500/30 flex flex-col justify-between space-y-3"
-              >
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded-lg bg-purple-600 text-white font-mono text-xs font-extrabold">
-                        {rep.alert_code}
-                      </span>
-                      <SeverityBadge severity={rep.severity} />
-                      <span className="font-mono text-xs font-bold text-slate-700 dark:text-slate-300">
-                        Risk Score: {rep.risk_score}/100
-                      </span>
-                    </div>
-                    <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                      บันทึกเมื่อ: {rep.saved_at}
-                    </span>
-                  </div>
-                  <div className="text-sm font-extrabold text-slate-900 dark:text-white">
-                    {rep.incident_type}
-                  </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
-                    {rep.ai_summary}
-                  </p>
-                  {rep.analyst_note && (
-                    <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                      หมายเหตุผู้ตรวจสอบ: {rep.analyst_note}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-700/80">
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        exportPrintableRemediationReport([rep.alert_snapshot], rep.title)
-                      }
-                      className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold cursor-pointer inline-flex items-center gap-1.5"
-                    >
-                      <Printer className="w-3.5 h-3.5" />
-                      Download PDF
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        exportAlertsToCSV(
-                          [rep.alert_snapshot],
-                          `SentinelAI-Saved-${rep.alert_code}`
-                        )
-                      }
-                      className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-xs font-bold cursor-pointer inline-flex items-center gap-1"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      CSV
-                    </button>
-                  </div>
-
-                  {onDeleteSavedReport && (
-                    <button
-                      type="button"
-                      onClick={() => onDeleteSavedReport(rep.id)}
-                      className="px-2.5 py-1.5 rounded-xl bg-rose-100 hover:bg-rose-200 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-xs font-bold cursor-pointer inline-flex items-center gap-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      ลบรายงานที่บันทึก
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* ========================================================================
           NEW SECTION: รายงานที่อนุมัติแล้ว พร้อมวิธีแก้ไขและแนวทางดำเนินการ
          ======================================================================== */}
       <div className="sylva-glass-card rounded-[26px] p-6 space-y-5 border-2 border-emerald-500/40">
@@ -387,16 +278,6 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
 
                   {/* Per-Alert Export Report Buttons */}
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {onSaveReport && (
-                      <button
-                        type="button"
-                        onClick={() => onSaveReport(a)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap"
-                      >
-                        <BookmarkCheck className="w-3.5 h-3.5 shrink-0" />
-                        Save Report
-                      </button>
-                    )}
                     <button
                       onClick={() =>
                         exportPrintableRemediationReport(

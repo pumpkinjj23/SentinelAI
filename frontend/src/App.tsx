@@ -13,7 +13,6 @@ import {
 import {
   AuditLog,
   DashboardSummary,
-  SavedReportItem,
   SecurityAlert,
   SOCUserIdentity,
   WorkspaceInfo,
@@ -131,15 +130,6 @@ export function App() {
   const [alerts, setAlerts] = useState<SecurityAlert[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [selectedAlert, setSelectedAlert] = useState<SecurityAlert | null>(null);
-  const [savedReports, setSavedReports] = useState<SavedReportItem[]>(() => {
-    try {
-      const raw = localStorage.getItem('sentinelai_saved_reports');
-      if (raw) return JSON.parse(raw);
-    } catch {
-      // ignore
-    }
-    return [];
-  });
   const [latestNotification, setLatestNotification] = useState<string | null>(
     'พร้อมใช้งาน — อัปโหลดไฟล์ JSON/CSV หรือคลิกเลือก Alert เพื่อดูผลวิเคราะห์ AI และสร้างรายงาน'
   );
@@ -211,43 +201,6 @@ export function App() {
     loadData();
   }, [loadData]);
 
-  const handleSaveReport = (alertToSave: SecurityAlert, customNote?: string) => {
-    const an = alertToSave.analysis;
-    const latestAudit =
-      alertToSave.audit_logs && alertToSave.audit_logs.length > 0
-        ? alertToSave.audit_logs[0]
-        : null;
-    const item: SavedReportItem = {
-      id: `REP-${Date.now().toString().slice(-5)}`,
-      saved_at: formatThaiDateTime(new Date()),
-      title: `รายงานวิเคราะห์เหตุการณ์และแนวทางแก้ไข (${alertToSave.alert_code} — ${
-        an?.incident_type || alertToSave.description
-      })`,
-      alert_code: alertToSave.alert_code,
-      incident_type: an?.incident_type || alertToSave.description,
-      severity: an?.severity || 'LOW',
-      risk_score: an?.risk_score ?? 0,
-      ai_summary: an?.ai_summary || alertToSave.description,
-      analyst_note: customNote || latestAudit?.comment || 'ตรวจสอบและบันทึกรายงานแล้ว',
-      alert_snapshot: alertToSave,
-    };
-    setSavedReports((prev) => {
-      const filtered = prev.filter((r) => r.alert_code !== alertToSave.alert_code);
-      const next = [item, ...filtered];
-      localStorage.setItem('sentinelai_saved_reports', JSON.stringify(next));
-      return next;
-    });
-    setLatestNotification(`บันทึกรายงาน ${alertToSave.alert_code} เก็บไว้ในหน้า Reports เรียบร้อยแล้ว`);
-  };
-
-  const handleDeleteSavedReport = (reportId: string) => {
-    setSavedReports((prev) => {
-      const next = prev.filter((r) => r.id !== reportId);
-      localStorage.setItem('sentinelai_saved_reports', JSON.stringify(next));
-      return next;
-    });
-  };
-
   const handleInspectAlert = (alert: SecurityAlert) => {
     setSelectedAlert(alert);
     setActivePage('workspace');
@@ -296,7 +249,13 @@ export function App() {
   const handleEndSession = async () => {
     try {
       const res = await clearTemporaryAlerts(activeWorkspace?.id);
+      try {
+        localStorage.removeItem('sentinelai_saved_reports');
+      } catch {
+        // ignore
+      }
       await loadData();
+      setSelectedAlert(null);
       setLatestNotification(
         `สิ้นสุด Session เรียบร้อย — ลบข้อมูล Alert ชั่วคราว ${res.deleted_count} รายการ และ Session Audit Log ${res.deleted_audit_logs ?? 0} รายการแล้ว (รายงานที่คุณดาวน์โหลดไว้ยังคงอยู่)`
       );
@@ -749,7 +708,6 @@ export function App() {
                   onSelectAlert={(a) => setSelectedAlert(a)}
                   onGoToReview={(a) => handleReviewAlert(a)}
                   onGoToReports={() => setActivePage('reports')}
-                  onSaveReport={(a, note) => handleSaveReport(a, note)}
                   onConfirmed={(updated) => {
                     setSelectedAlert(updated);
                     setLatestNotification(`ยืนยันผลวิเคราะห์ ${updated.alert_code} เสร็จสิ้น`);
@@ -773,7 +731,6 @@ export function App() {
                   userRole={activeWorkspace?.current_user_role}
                   onSelectAlert={(a) => setSelectedAlert(a)}
                   onGoToReports={() => setActivePage('reports')}
-                  onSaveReport={(a, note) => handleSaveReport(a, note)}
                   onDecisionSaved={(updated) => {
                     setSelectedAlert(updated);
                     setLatestNotification(
@@ -799,9 +756,6 @@ export function App() {
               <ReportsPage
                 summary={summary}
                 alerts={alerts}
-                savedReports={savedReports}
-                onSaveReport={(a, note) => handleSaveReport(a, note)}
-                onDeleteSavedReport={handleDeleteSavedReport}
                 onFinishAndClearTemp={handleEndSession}
                 onSelectAlert={(a) => handleInspectAlert(a)}
               />
@@ -841,9 +795,8 @@ export function App() {
                 },
                 {
                   icon: <FileBarChart2 className="w-5 h-5" />,
-                  label: 'Report (PDF / CSV)',
+                  label: 'Report (PDF / Excel)',
                   active: activePage === 'reports',
-                  badge: savedReports.length,
                   onClick: () => setActivePage('reports'),
                 },
                 {

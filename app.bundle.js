@@ -21425,7 +21425,6 @@ const IngestPage_1 = require("./pages/IngestPage");
 const AnalystReviewPage_1 = require("./pages/AnalystReviewPage");
 const AuditTrailPage_1 = require("./pages/AuditTrailPage");
 const ReportsPage_1 = require("./pages/ReportsPage");
-const formatDateTime_1 = require("./utils/formatDateTime");
 const SIMULATED_ATTACKS = [
     {
         label: '🔥 จำลอง Ransomware (LockBit)',
@@ -21508,17 +21507,6 @@ function App() {
     const [alerts, setAlerts] = (0, react_1.useState)([]);
     const [auditLogs, setAuditLogs] = (0, react_1.useState)([]);
     const [selectedAlert, setSelectedAlert] = (0, react_1.useState)(null);
-    const [savedReports, setSavedReports] = (0, react_1.useState)(() => {
-        try {
-            const raw = localStorage.getItem('sentinelai_saved_reports');
-            if (raw)
-                return JSON.parse(raw);
-        }
-        catch {
-            // ignore
-        }
-        return [];
-    });
     const [latestNotification, setLatestNotification] = (0, react_1.useState)('พร้อมใช้งาน — อัปโหลดไฟล์ JSON/CSV หรือคลิกเลือก Alert เพื่อดูผลวิเคราะห์ AI และสร้างรายงาน');
     const [severityFilter, setSeverityFilter] = (0, react_1.useState)('ALL');
     const [statusFilter, setStatusFilter] = (0, react_1.useState)('ALL');
@@ -21578,38 +21566,6 @@ function App() {
     (0, react_1.useEffect)(() => {
         loadData();
     }, [loadData]);
-    const handleSaveReport = (alertToSave, customNote) => {
-        const an = alertToSave.analysis;
-        const latestAudit = alertToSave.audit_logs && alertToSave.audit_logs.length > 0
-            ? alertToSave.audit_logs[0]
-            : null;
-        const item = {
-            id: `REP-${Date.now().toString().slice(-5)}`,
-            saved_at: (0, formatDateTime_1.formatThaiDateTime)(new Date()),
-            title: `รายงานวิเคราะห์เหตุการณ์และแนวทางแก้ไข (${alertToSave.alert_code} — ${an?.incident_type || alertToSave.description})`,
-            alert_code: alertToSave.alert_code,
-            incident_type: an?.incident_type || alertToSave.description,
-            severity: an?.severity || 'LOW',
-            risk_score: an?.risk_score ?? 0,
-            ai_summary: an?.ai_summary || alertToSave.description,
-            analyst_note: customNote || latestAudit?.comment || 'ตรวจสอบและบันทึกรายงานแล้ว',
-            alert_snapshot: alertToSave,
-        };
-        setSavedReports((prev) => {
-            const filtered = prev.filter((r) => r.alert_code !== alertToSave.alert_code);
-            const next = [item, ...filtered];
-            localStorage.setItem('sentinelai_saved_reports', JSON.stringify(next));
-            return next;
-        });
-        setLatestNotification(`บันทึกรายงาน ${alertToSave.alert_code} เก็บไว้ในหน้า Reports เรียบร้อยแล้ว`);
-    };
-    const handleDeleteSavedReport = (reportId) => {
-        setSavedReports((prev) => {
-            const next = prev.filter((r) => r.id !== reportId);
-            localStorage.setItem('sentinelai_saved_reports', JSON.stringify(next));
-            return next;
-        });
-    };
     const handleInspectAlert = (alert) => {
         setSelectedAlert(alert);
         setActivePage('workspace');
@@ -21650,7 +21606,14 @@ function App() {
     const handleEndSession = async () => {
         try {
             const res = await (0, api_1.clearTemporaryAlerts)(activeWorkspace?.id);
+            try {
+                localStorage.removeItem('sentinelai_saved_reports');
+            }
+            catch {
+                // ignore
+            }
             await loadData();
+            setSelectedAlert(null);
             setLatestNotification(`สิ้นสุด Session เรียบร้อย — ลบข้อมูล Alert ชั่วคราว ${res.deleted_count} รายการ และ Session Audit Log ${res.deleted_audit_logs ?? 0} รายการแล้ว (รายงานที่คุณดาวน์โหลดไว้ยังคงอยู่)`);
             setActivePage('dashboard');
         }
@@ -21845,19 +21808,19 @@ function App() {
                             } }))),
                     activePage === 'workspace' && (react_1.default.createElement("div", { className: "space-y-6 pt-1" },
                         react_1.default.createElement(SecurityAlertsPage_1.SecurityAlertsPage, { alerts: alerts, selectedAlert: selectedAlert, onSelectAlert: (a) => setSelectedAlert(a), workspaceCode: activeWorkspace?.workspace_code, workspaceName: activeWorkspace?.name, userRole: activeWorkspace?.current_user_role, severityFilter: severityFilter, setSeverityFilter: setSeverityFilter, statusFilter: statusFilter, setStatusFilter: setStatusFilter, searchQuery: searchQuery, setSearchQuery: setSearchQuery, onInspectAlert: (a) => setSelectedAlert(a), onReviewAlert: handleReviewAlert }),
-                        react_1.default.createElement(AlertDetailPage_1.AlertDetailPage, { alerts: alerts, selectedAlert: selectedAlert, workspaceCode: activeWorkspace?.workspace_code, workspaceName: activeWorkspace?.name, userEmail: currentUser.email, userRole: activeWorkspace?.current_user_role, onSelectAlert: (a) => setSelectedAlert(a), onGoToReview: (a) => handleReviewAlert(a), onGoToReports: () => setActivePage('reports'), onSaveReport: (a, note) => handleSaveReport(a, note), onConfirmed: (updated) => {
+                        react_1.default.createElement(AlertDetailPage_1.AlertDetailPage, { alerts: alerts, selectedAlert: selectedAlert, workspaceCode: activeWorkspace?.workspace_code, workspaceName: activeWorkspace?.name, userEmail: currentUser.email, userRole: activeWorkspace?.current_user_role, onSelectAlert: (a) => setSelectedAlert(a), onGoToReview: (a) => handleReviewAlert(a), onGoToReports: () => setActivePage('reports'), onConfirmed: (updated) => {
                                 setSelectedAlert(updated);
                                 setLatestNotification(`ยืนยันผลวิเคราะห์ ${updated.alert_code} เสร็จสิ้น`);
                                 loadData();
                             } }))),
                     activePage === 'review' && (react_1.default.createElement("div", { className: "space-y-6 pt-1" },
-                        react_1.default.createElement(AnalystReviewPage_1.AnalystReviewPage, { alerts: alerts, selectedAlert: selectedAlert, workspaceId: activeWorkspace?.id, workspaceCode: activeWorkspace?.workspace_code, userEmail: currentUser.email, userRole: activeWorkspace?.current_user_role, onSelectAlert: (a) => setSelectedAlert(a), onGoToReports: () => setActivePage('reports'), onSaveReport: (a, note) => handleSaveReport(a, note), onDecisionSaved: (updated) => {
+                        react_1.default.createElement(AnalystReviewPage_1.AnalystReviewPage, { alerts: alerts, selectedAlert: selectedAlert, workspaceId: activeWorkspace?.id, workspaceCode: activeWorkspace?.workspace_code, userEmail: currentUser.email, userRole: activeWorkspace?.current_user_role, onSelectAlert: (a) => setSelectedAlert(a), onGoToReports: () => setActivePage('reports'), onDecisionSaved: (updated) => {
                                 setSelectedAlert(updated);
                                 setLatestNotification(`บันทึกผลการตรวจสอบและหมายเหตุสำหรับ ${updated.alert_code} (${updated.status}) เสร็จสิ้น`);
                                 loadData();
                             } }),
                         react_1.default.createElement(AuditTrailPage_1.AuditTrailPage, { logs: auditLogs, workspaceCode: activeWorkspace?.workspace_code, workspaceName: activeWorkspace?.name, userRole: activeWorkspace?.current_user_role }))),
-                    activePage === 'reports' && (react_1.default.createElement(ReportsPage_1.ReportsPage, { summary: summary, alerts: alerts, savedReports: savedReports, onSaveReport: (a, note) => handleSaveReport(a, note), onDeleteSavedReport: handleDeleteSavedReport, onFinishAndClearTemp: handleEndSession, onSelectAlert: (a) => handleInspectAlert(a) })))),
+                    activePage === 'reports' && (react_1.default.createElement(ReportsPage_1.ReportsPage, { summary: summary, alerts: alerts, onFinishAndClearTemp: handleEndSession, onSelectAlert: (a) => handleInspectAlert(a) })))),
             react_1.default.createElement("div", { className: "flex fixed bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 z-40 pointer-events-none" },
                 react_1.default.createElement(MagnificationDock_1.MagnificationDock, { panelHeight: 78, baseItemSize: 46, magnification: 68, distance: 160, spring: { mass: 0.1, stiffness: 150, damping: 12 }, items: [
                         {
@@ -21882,9 +21845,8 @@ function App() {
                         },
                         {
                             icon: react_1.default.createElement(lucide_react_1.FileBarChart2, { className: "w-5 h-5" }),
-                            label: 'Report (PDF / CSV)',
+                            label: 'Report (PDF / Excel)',
                             active: activePage === 'reports',
-                            badge: savedReports.length,
                             onClick: () => setActivePage('reports'),
                         },
                         {
@@ -23063,7 +23025,7 @@ const lucide_react_1 = require("lucide-react");
 const SeverityBadge_1 = require("../components/SeverityBadge");
 const api_1 = require("../services/api");
 const reportExporter_1 = require("../utils/reportExporter");
-const AlertDetailPage = ({ alerts, selectedAlert, userEmail, userRole = 'OWNER', onSelectAlert, onGoToReview, onGoToReports, onSaveReport, onConfirmed, }) => {
+const AlertDetailPage = ({ alerts, selectedAlert, userEmail, userRole = 'OWNER', onSelectAlert, onGoToReview, onGoToReports, onConfirmed, }) => {
     const [confirming, setConfirming] = (0, react_1.useState)(false);
     const [reanalyzing, setReanalyzing] = (0, react_1.useState)(false);
     const [confirmMsg, setConfirmMsg] = (0, react_1.useState)(null);
@@ -23149,13 +23111,7 @@ const AlertDetailPage = ({ alerts, selectedAlert, userEmail, userRole = 'OWNER',
                         "Review (\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A & \u0E40\u0E1E\u0E34\u0E48\u0E21\u0E2B\u0E21\u0E32\u0E22\u0E40\u0E2B\u0E15\u0E38)"),
                     react_1.default.createElement("button", { onClick: () => (0, reportExporter_1.exportPrintableRemediationReport)([activeAlert], `รายงานวิเคราะห์เหตุการณ์และแนวทางแก้ไข (${activeAlert.alert_code})`), className: "inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap" },
                         react_1.default.createElement(lucide_react_1.Printer, { className: "w-3.5 h-3.5 shrink-0" }),
-                        "Download PDF"),
-                    onSaveReport && (react_1.default.createElement("button", { onClick: () => {
-                            onSaveReport(activeAlert);
-                            setConfirmMsg(`บันทึกรายงาน ${activeAlert.alert_code} ลงในรายการ "รายงานที่บันทึกไว้ (Saved Reports)" เรียบร้อยแล้ว!`);
-                        }, className: "inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap" },
-                        react_1.default.createElement(lucide_react_1.BookmarkCheck, { className: "w-3.5 h-3.5 shrink-0" }),
-                        "Save Report (\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E19\u0E35\u0E49)"))))),
+                        "Download PDF")))),
         confirmMsg && (react_1.default.createElement("div", { className: "p-4 rounded-2xl bg-emerald-100 border border-emerald-300 text-emerald-900 dark:bg-emerald-500/20 dark:border-emerald-400/40 dark:text-emerald-200 text-sm font-bold flex items-center gap-2" },
             react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-5 h-5 shrink-0" }),
             react_1.default.createElement("span", null, confirmMsg))),
@@ -23337,7 +23293,7 @@ const lucide_react_1 = require("lucide-react");
 const SeverityBadge_1 = require("../components/SeverityBadge");
 const api_1 = require("../services/api");
 const reportExporter_1 = require("../utils/reportExporter");
-const AnalystReviewPage = ({ alerts, selectedAlert, userEmail, onSelectAlert, onDecisionSaved, onGoToReports, onSaveReport, }) => {
+const AnalystReviewPage = ({ alerts, selectedAlert, userEmail, onSelectAlert, onDecisionSaved, onGoToReports, }) => {
     const [queueFilter, setQueueFilter] = (0, react_1.useState)('pending');
     const pendingAlerts = alerts.filter((a) => a.status === 'PENDING_REVIEW');
     const queueList = queueFilter === 'pending' && pendingAlerts.length > 0 ? pendingAlerts : alerts;
@@ -23419,12 +23375,9 @@ const AnalystReviewPage = ({ alerts, selectedAlert, userEmail, onSelectAlert, on
                     " (\u0E27\u0E34\u0E40\u0E04\u0E23\u0E32\u0E30\u0E2B\u0E4C\u0E0B\u0E49\u0E33), ",
                     react_1.default.createElement("strong", null, "Review"),
                     " (\u0E22\u0E37\u0E19\u0E22\u0E31\u0E19\u0E1C\u0E25\u0E41\u0E25\u0E30\u0E40\u0E1E\u0E34\u0E48\u0E21\u0E2B\u0E21\u0E32\u0E22\u0E40\u0E2B\u0E15\u0E38), ",
-                    react_1.default.createElement("strong", null, "Generate Report"),
-                    ", ",
                     react_1.default.createElement("strong", null, "Download PDF"),
                     " \u0E41\u0E25\u0E30 ",
-                    react_1.default.createElement("strong", null, "Save Report"),
-                    " (\u0E40\u0E01\u0E47\u0E1A\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E17\u0E35\u0E48\u0E40\u0E25\u0E37\u0E2D\u0E01\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01)")),
+                    react_1.default.createElement("strong", null, "Download Excel"))),
             react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2.5 pt-3 border-t border-slate-200 dark:border-slate-700/80" },
                 react_1.default.createElement("button", { type: "button", onClick: async () => {
                         const updated = await (0, api_1.reanalyzeAlert)(activeAlert.id, userEmail);
@@ -23439,15 +23392,6 @@ const AnalystReviewPage = ({ alerts, selectedAlert, userEmail, onSelectAlert, on
                 react_1.default.createElement("button", { type: "button", onClick: () => (0, reportExporter_1.exportPrintableRemediationReport)([activeAlert], `รายงานผลการวิเคราะห์และวิธีแก้ไขภัยคุกคาม (${activeAlert.alert_code})`), className: "inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap" },
                     react_1.default.createElement(lucide_react_1.Printer, { className: "w-3.5 h-3.5 shrink-0" }),
                     "Download PDF"),
-                onSaveReport && (react_1.default.createElement("button", { type: "button", onClick: () => {
-                        onSaveReport(activeAlert, comment.trim() || undefined);
-                        setFeedback({
-                            type: 'success',
-                            text: `บันทึกรายงาน ${activeAlert.alert_code} เก็บไว้ในหน้า Reports (Saved Reports) เรียบร้อยแล้ว!`,
-                        });
-                    }, className: "inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap" },
-                    react_1.default.createElement(lucide_react_1.BookmarkCheck, { className: "w-3.5 h-3.5 shrink-0" }),
-                    "Save Report (\u0E40\u0E01\u0E47\u0E1A\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E19\u0E35\u0E49)")),
                 react_1.default.createElement("button", { type: "button", onClick: () => (0, reportExporter_1.exportAlertsToCSV)([activeAlert], `SentinelAI-Report-${activeAlert.alert_code}`), className: "inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-600 text-xs font-bold transition cursor-pointer whitespace-nowrap" },
                     react_1.default.createElement(lucide_react_1.Download, { className: "w-3.5 h-3.5 shrink-0" }),
                     "Download CSV"))),
@@ -23584,15 +23528,6 @@ const AnalystReviewPage = ({ alerts, selectedAlert, userEmail, onSelectAlert, on
                         react_1.default.createElement("label", { className: "block text-sm font-bold text-slate-800 dark:text-slate-200 mb-1.5" }, "\u0E40\u0E1E\u0E34\u0E48\u0E21\u0E04\u0E27\u0E32\u0E21\u0E04\u0E34\u0E14\u0E40\u0E2B\u0E47\u0E19 (Comment)"),
                         react_1.default.createElement("textarea", { rows: 3, placeholder: "\u0E40\u0E0A\u0E48\u0E19 \u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E41\u0E25\u0E49\u0E27 \u0E1E\u0E1A\u0E2B\u0E25\u0E31\u0E01\u0E10\u0E32\u0E19\u0E2A\u0E2D\u0E14\u0E04\u0E25\u0E49\u0E2D\u0E07...", value: comment, onChange: (e) => setComment(e.target.value), className: "w-full px-4 py-3 rounded-xl text-sm font-medium bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500" })),
                     react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-end gap-2.5" },
-                        onSaveReport && (react_1.default.createElement("button", { type: "button", onClick: () => {
-                                onSaveReport(activeAlert, comment.trim() || undefined);
-                                setFeedback({
-                                    type: 'success',
-                                    text: `บันทึกรายงาน ${activeAlert.alert_code} เก็บไว้ในหน้า Reports (Saved Reports) เรียบร้อยแล้ว!`,
-                                });
-                            }, className: "px-5 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-extrabold text-sm shadow-md shadow-purple-600/20 transition cursor-pointer inline-flex items-center gap-1.5" },
-                            react_1.default.createElement(lucide_react_1.BookmarkCheck, { className: "w-4 h-4" }),
-                            "Save Report (\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E19\u0E35\u0E49\u0E40\u0E01\u0E47\u0E1A\u0E44\u0E27\u0E49)")),
                         react_1.default.createElement("button", { type: "submit", disabled: submitting, className: "px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-md shadow-emerald-600/20 transition cursor-pointer" }, submitting ? 'กำลังบันทึกผล...' : 'Review (บันทึกผลตรวจสอบ & หมายเหตุ)')))))));
 };
 exports.AnalystReviewPage = AnalystReviewPage;
@@ -25091,7 +25026,7 @@ const lucide_react_1 = require("lucide-react");
 const SeverityBadge_1 = require("../components/SeverityBadge");
 const reportExporter_1 = require("../utils/reportExporter");
 const formatDateTime_1 = require("../utils/formatDateTime");
-const ReportsPage = ({ summary, alerts, savedReports = [], onSaveReport, onDeleteSavedReport, onFinishAndClearTemp, onSelectAlert, }) => {
+const ReportsPage = ({ summary, alerts, onFinishAndClearTemp, onSelectAlert, }) => {
     const [filterMode, setFilterMode] = (0, react_1.useState)('approved_only');
     const [timeRange, setTimeRange] = (0, react_1.useState)('ALL');
     const [reportCategory, setReportCategory] = (0, react_1.useState)('ALL');
@@ -25199,52 +25134,6 @@ const ReportsPage = ({ summary, alerts, savedReports = [], onSaveReport, onDelet
                     onFinishAndClearTemp && (react_1.default.createElement("button", { type: "button", onClick: onFinishAndClearTemp, className: "inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap" },
                         react_1.default.createElement(lucide_react_1.Trash2, { className: "w-4 h-4 shrink-0" }),
                         "\u0E2A\u0E34\u0E49\u0E19\u0E2A\u0E38\u0E14 Session \u0E41\u0E25\u0E30\u0E25\u0E1A\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E0A\u0E31\u0E48\u0E27\u0E04\u0E23\u0E32\u0E27 (End Session)"))))),
-        react_1.default.createElement("div", { className: "sylva-glass-card rounded-[26px] p-6 space-y-4 border-2 border-purple-500/40" },
-            react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700/80 pb-3" },
-                react_1.default.createElement("div", null,
-                    react_1.default.createElement("span", { className: "text-xs font-bold uppercase tracking-wider text-purple-700 dark:text-purple-400 block" }, "Report-Only Persistence Policy (\u0E40\u0E01\u0E47\u0E1A\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E17\u0E35\u0E48\u0E1C\u0E39\u0E49\u0E43\u0E0A\u0E49\u0E40\u0E25\u0E37\u0E2D\u0E01\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01)"),
-                    react_1.default.createElement("h3", { className: "text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2 mt-0.5" },
-                        react_1.default.createElement(lucide_react_1.BookmarkCheck, { className: "w-5 h-5 text-purple-600 dark:text-purple-400 shrink-0" }),
-                        react_1.default.createElement("span", null,
-                            "\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E17\u0E35\u0E48\u0E1C\u0E39\u0E49\u0E43\u0E0A\u0E49\u0E40\u0E25\u0E37\u0E2D\u0E01\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E44\u0E27\u0E49 (Saved Reports \u2014 ",
-                            savedReports.length,
-                            " \u0E23\u0E32\u0E22\u0E01\u0E32\u0E23)")),
-                    react_1.default.createElement("p", { className: "text-xs text-slate-600 dark:text-slate-300 mt-0.5" },
-                        "\u0E23\u0E30\u0E1A\u0E1A\u0E40\u0E01\u0E47\u0E1A\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E17\u0E35\u0E48\u0E04\u0E38\u0E13\u0E01\u0E14\u0E1B\u0E38\u0E48\u0E21 ",
-                        react_1.default.createElement("strong", null, "Save Report"),
-                        " \u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19 \u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E25\u0E14\u0E04\u0E27\u0E32\u0E21\u0E0B\u0E31\u0E1A\u0E0B\u0E49\u0E2D\u0E19\u0E41\u0E25\u0E30\u0E2A\u0E32\u0E21\u0E32\u0E23\u0E16\u0E01\u0E25\u0E31\u0E1A\u0E21\u0E32\u0E14\u0E32\u0E27\u0E19\u0E4C\u0E42\u0E2B\u0E25\u0E14 PDF \u0E44\u0E14\u0E49\u0E15\u0E25\u0E2D\u0E14\u0E40\u0E27\u0E25\u0E32\u0E41\u0E21\u0E49\u0E08\u0E30\u0E25\u0E1A\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 Alert \u0E0A\u0E31\u0E48\u0E27\u0E04\u0E23\u0E32\u0E27\u0E44\u0E1B\u0E41\u0E25\u0E49\u0E27"))),
-            savedReports.length === 0 ? (react_1.default.createElement("div", { className: "p-6 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-500 dark:text-slate-400" },
-                "\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E17\u0E35\u0E48\u0E01\u0E14\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01 \u2014 \u0E04\u0E38\u0E13\u0E2A\u0E32\u0E21\u0E32\u0E23\u0E16\u0E01\u0E14\u0E1B\u0E38\u0E48\u0E21 ",
-                react_1.default.createElement("strong", null, "\u201CSave Report\u201D"),
-                " \u0E08\u0E32\u0E01\u0E2B\u0E19\u0E49\u0E32 AI Analysis, \u0E2B\u0E19\u0E49\u0E32 Analyst Review \u0E2B\u0E23\u0E37\u0E2D\u0E01\u0E32\u0E23\u0E4C\u0E14\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E14\u0E49\u0E32\u0E19\u0E25\u0E48\u0E32\u0E07\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E40\u0E01\u0E47\u0E1A\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E17\u0E35\u0E48\u0E2A\u0E33\u0E04\u0E31\u0E0D\u0E44\u0E27\u0E49\u0E17\u0E35\u0E48\u0E19\u0E35\u0E48")) : (react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3.5" }, savedReports.map((rep) => (react_1.default.createElement("div", { key: rep.id, className: "p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-purple-300 dark:border-purple-500/30 flex flex-col justify-between space-y-3" },
-                react_1.default.createElement("div", { className: "space-y-1.5" },
-                    react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" },
-                        react_1.default.createElement("div", { className: "flex items-center gap-2" },
-                            react_1.default.createElement("span", { className: "px-2.5 py-0.5 rounded-lg bg-purple-600 text-white font-mono text-xs font-extrabold" }, rep.alert_code),
-                            react_1.default.createElement(SeverityBadge_1.SeverityBadge, { severity: rep.severity }),
-                            react_1.default.createElement("span", { className: "font-mono text-xs font-bold text-slate-700 dark:text-slate-300" },
-                                "Risk Score: ",
-                                rep.risk_score,
-                                "/100")),
-                        react_1.default.createElement("span", { className: "text-[11px] font-mono text-slate-500 dark:text-slate-400" },
-                            "\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E40\u0E21\u0E37\u0E48\u0E2D: ",
-                            rep.saved_at)),
-                    react_1.default.createElement("div", { className: "text-sm font-extrabold text-slate-900 dark:text-white" }, rep.incident_type),
-                    react_1.default.createElement("p", { className: "text-xs text-slate-600 dark:text-slate-300 line-clamp-2" }, rep.ai_summary),
-                    rep.analyst_note && (react_1.default.createElement("div", { className: "text-xs font-semibold text-emerald-700 dark:text-emerald-400" },
-                        "\u0E2B\u0E21\u0E32\u0E22\u0E40\u0E2B\u0E15\u0E38\u0E1C\u0E39\u0E49\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A: ",
-                        rep.analyst_note))),
-                react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-700/80" },
-                    react_1.default.createElement("div", { className: "flex items-center gap-1.5" },
-                        react_1.default.createElement("button", { type: "button", onClick: () => (0, reportExporter_1.exportPrintableRemediationReport)([rep.alert_snapshot], rep.title), className: "px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold cursor-pointer inline-flex items-center gap-1.5" },
-                            react_1.default.createElement(lucide_react_1.Printer, { className: "w-3.5 h-3.5" }),
-                            "Download PDF"),
-                        react_1.default.createElement("button", { type: "button", onClick: () => (0, reportExporter_1.exportAlertsToCSV)([rep.alert_snapshot], `SentinelAI-Saved-${rep.alert_code}`), className: "px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-xs font-bold cursor-pointer inline-flex items-center gap-1" },
-                            react_1.default.createElement(lucide_react_1.Download, { className: "w-3.5 h-3.5" }),
-                            "CSV")),
-                    onDeleteSavedReport && (react_1.default.createElement("button", { type: "button", onClick: () => onDeleteSavedReport(rep.id), className: "px-2.5 py-1.5 rounded-xl bg-rose-100 hover:bg-rose-200 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-xs font-bold cursor-pointer inline-flex items-center gap-1" },
-                        react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3.5 h-3.5" }),
-                        "\u0E25\u0E1A\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E17\u0E35\u0E48\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01"))))))))),
         react_1.default.createElement("div", { className: "sylva-glass-card rounded-[26px] p-6 space-y-5 border-2 border-emerald-500/40" },
             react_1.default.createElement("div", { className: "space-y-3 border-b border-slate-200 dark:border-slate-700/80 pb-4" },
                 react_1.default.createElement("div", { className: "min-w-0" },
@@ -25288,9 +25177,6 @@ const ReportsPage = ({ summary, alerts, savedReports = [], onSaveReport, onDelet
                                     an.risk_score,
                                     "/100"))),
                         react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2 shrink-0" },
-                            onSaveReport && (react_1.default.createElement("button", { type: "button", onClick: () => onSaveReport(a), className: "inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap" },
-                                react_1.default.createElement(lucide_react_1.BookmarkCheck, { className: "w-3.5 h-3.5 shrink-0" }),
-                                "Save Report")),
                             react_1.default.createElement("button", { onClick: () => (0, reportExporter_1.exportPrintableRemediationReport)([a], `รายงานการอนุมัติและวิธีแก้ไขเหตุการณ์ (${a.alert_code} — ${an.incident_type})`), className: "inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs transition cursor-pointer whitespace-nowrap" },
                                 react_1.default.createElement(lucide_react_1.Printer, { className: "w-3.5 h-3.5 shrink-0" }),
                                 "Download PDF"),
