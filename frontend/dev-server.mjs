@@ -107,6 +107,7 @@ function buildAppBundle() {
   return chunks.join('\n');
 }
 
+const BUILD_VERSION = Date.now();
 const INDEX_HTML = `<!doctype html>
 <html lang="th" style="color-scheme: light;">
   <head>
@@ -307,7 +308,7 @@ const INDEX_HTML = `<!doctype html>
   </head>
   <body class="antialiased selection:bg-emerald-500 selection:text-white">
     <div id="root"></div>
-    <script src="./app.bundle.js"></script>
+    <script src="./app.bundle.js?v=${BUILD_VERSION}"></script>
   </body>
 </html>`;
 
