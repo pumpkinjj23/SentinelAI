@@ -34,7 +34,6 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
   onSelectAlert,
 }) => {
   const [filterMode, setFilterMode] = useState<'approved_only' | 'all'>('approved_only');
-  const [timeRange, setTimeRange] = useState<'ALL' | 'LAST_24H' | 'LAST_7D'>('ALL');
   const [reportCategory, setReportCategory] = useState<'ALL' | 'HIGH_RISK' | 'APPROVED'>('ALL');
   const [exportHistory, setExportHistory] = useState<
     { id: string; timestamp: string; format: 'PDF' | 'CSV'; title: string; count: number }[]
@@ -51,13 +50,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
   if (!summary) return null;
 
   const filteredByTimeAlerts = useMemo(() => {
-    const now = Date.now();
     return alerts.filter((a) => {
-      if (timeRange !== 'ALL') {
-        const ts = new Date(a.timestamp).getTime();
-        if (timeRange === 'LAST_24H' && now - ts > 24 * 3600 * 1000) return false;
-        if (timeRange === 'LAST_7D' && now - ts > 7 * 24 * 3600 * 1000) return false;
-      }
       if (reportCategory === 'HIGH_RISK') {
         const sev = a.analysis?.severity;
         return sev === 'CRITICAL' || sev === 'HIGH';
@@ -67,7 +60,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       }
       return true;
     });
-  }, [alerts, timeRange, reportCategory]);
+  }, [alerts, reportCategory]);
 
   const sourceDistribution = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -118,16 +111,6 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-700/80">
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={timeRange}
-              onChange={(e) => setTimeRange(e.target.value as 'ALL' | 'LAST_24H' | 'LAST_7D')}
-              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none"
-            >
-              <option value="ALL">ช่วงเวลาของรายงาน: ทั้งหมด</option>
-              <option value="LAST_24H">ช่วงเวลา: ย้อนหลัง 24 ชั่วโมง</option>
-              <option value="LAST_7D">ช่วงเวลา: ย้อนหลัง 7 วัน</option>
-            </select>
-
             <select
               value={reportCategory}
               onChange={(e) =>

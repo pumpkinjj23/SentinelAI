@@ -25028,7 +25028,6 @@ const reportExporter_1 = require("../utils/reportExporter");
 const formatDateTime_1 = require("../utils/formatDateTime");
 const ReportsPage = ({ summary, alerts, onFinishAndClearTemp, onSelectAlert, }) => {
     const [filterMode, setFilterMode] = (0, react_1.useState)('approved_only');
-    const [timeRange, setTimeRange] = (0, react_1.useState)('ALL');
     const [reportCategory, setReportCategory] = (0, react_1.useState)('ALL');
     const [exportHistory, setExportHistory] = (0, react_1.useState)([
         {
@@ -25042,15 +25041,7 @@ const ReportsPage = ({ summary, alerts, onFinishAndClearTemp, onSelectAlert, }) 
     if (!summary)
         return null;
     const filteredByTimeAlerts = (0, react_1.useMemo)(() => {
-        const now = Date.now();
         return alerts.filter((a) => {
-            if (timeRange !== 'ALL') {
-                const ts = new Date(a.timestamp).getTime();
-                if (timeRange === 'LAST_24H' && now - ts > 24 * 3600 * 1000)
-                    return false;
-                if (timeRange === 'LAST_7D' && now - ts > 7 * 24 * 3600 * 1000)
-                    return false;
-            }
             if (reportCategory === 'HIGH_RISK') {
                 const sev = a.analysis?.severity;
                 return sev === 'CRITICAL' || sev === 'HIGH';
@@ -25060,7 +25051,7 @@ const ReportsPage = ({ summary, alerts, onFinishAndClearTemp, onSelectAlert, }) 
             }
             return true;
         });
-    }, [alerts, timeRange, reportCategory]);
+    }, [alerts, reportCategory]);
     const sourceDistribution = (0, react_1.useMemo)(() => {
         const counts = {};
         alerts.forEach((a) => {
@@ -25095,10 +25086,6 @@ const ReportsPage = ({ summary, alerts, onFinishAndClearTemp, onSelectAlert, }) 
                 react_1.default.createElement("p", { className: "text-sm font-medium text-slate-600 dark:text-slate-300 mt-1" }, "\u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19 PDF / CSV \u0E1E\u0E23\u0E49\u0E2D\u0E21 Session Audit Log \u0E41\u0E25\u0E30\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E2A\u0E33\u0E04\u0E31\u0E0D (\u0E23\u0E30\u0E1A\u0E1A\u0E08\u0E31\u0E14\u0E01\u0E32\u0E23 Session Management & Data Cleanup \u0E43\u0E2B\u0E49\u0E2D\u0E31\u0E15\u0E42\u0E19\u0E21\u0E31\u0E15\u0E34\u0E2D\u0E22\u0E39\u0E48\u0E40\u0E1A\u0E37\u0E49\u0E2D\u0E07\u0E2B\u0E25\u0E31\u0E07)")),
             react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-700/80" },
                 react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
-                    react_1.default.createElement("select", { value: timeRange, onChange: (e) => setTimeRange(e.target.value), className: "px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none" },
-                        react_1.default.createElement("option", { value: "ALL" }, "\u0E0A\u0E48\u0E27\u0E07\u0E40\u0E27\u0E25\u0E32\u0E02\u0E2D\u0E07\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19: \u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14"),
-                        react_1.default.createElement("option", { value: "LAST_24H" }, "\u0E0A\u0E48\u0E27\u0E07\u0E40\u0E27\u0E25\u0E32: \u0E22\u0E49\u0E2D\u0E19\u0E2B\u0E25\u0E31\u0E07 24 \u0E0A\u0E31\u0E48\u0E27\u0E42\u0E21\u0E07"),
-                        react_1.default.createElement("option", { value: "LAST_7D" }, "\u0E0A\u0E48\u0E27\u0E07\u0E40\u0E27\u0E25\u0E32: \u0E22\u0E49\u0E2D\u0E19\u0E2B\u0E25\u0E31\u0E07 7 \u0E27\u0E31\u0E19")),
                     react_1.default.createElement("select", { value: reportCategory, onChange: (e) => setReportCategory(e.target.value), className: "px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none" },
                         react_1.default.createElement("option", { value: "ALL" },
                             "\u0E1B\u0E23\u0E30\u0E40\u0E20\u0E17\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25: \u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14 (",
