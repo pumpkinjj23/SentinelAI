@@ -53,12 +53,12 @@
 | **Frontend UI** | **React 18 + TypeScript** | พัฒนาเว็บแอปพลิเคชันแบบ Single-Page Application (SPA) 4 หน้าหลัก พร้อม **Floating `MagnificationDock`** (รองรับ Spring Physics บน Desktop และ Touch-Safe Zero-Flicker บนมือถือ) |
 | **Styling & Theme** | **Tailwind CSS + Lucide React Icons** | ออกแบบ UI สไตล์ **Deep Navy Blue Frosted Glass (`#1e3a8a` / `#1e40af`)** เปิดเป็น Light Mode ค่าเริ่มต้น และสลับเป็น Dark Mode ได้ทันที |
 | **Data Visualization** | **Recharts** | แสดงกราฟสถิติการแจ้งเตือน (Alert Trend, Severity Distribution, MITRE Tactics, Alert Source Distribution) |
-| **Frontend Build / Deployment** | **TypeScript (`tsc`) + Custom Node ESM Bundler (`dev-server.mjs`)** | รัน Dev Server พอร์ต `3000` (Proxy `/api` → `8080`) พร้อมสร้าง Bundle เดี่ยวพร้อม Cache-Busting (`?v=<timestamp>`) และ `browserFallbackEngine.ts` สำหรับรันบน **GitHub Pages** |
-| **Backend API Framework** | **Python 3 + FastAPI + Uvicorn** | ให้บริการ RESTful API สำหรับ Ingest (JSON/CSV), Analyze, Review, Audit Log และ End Session Complete Cleanup พร้อม Swagger Docs (`/docs`) |
+| **Frontend Build / Deployment** | **TypeScript (`tsc`) + Custom Node ESM Bundler (`dev-server.mjs`) + Nginx** | รัน Dev Server พอร์ต `3000` (Proxy `/api` → `8080`), ใช้ `nginx.conf` Proxy ใน Docker และสร้าง Bundle พร้อม Cache-Busting + `browserFallbackEngine.ts` (`sessionStorage`) สำหรับ **GitHub Pages** |
+| **Backend API Framework** | **Python 3 + FastAPI + Uvicorn** | ให้บริการ RESTful API (พร้อม IDOR Guard, `STRICT_RBAC`, Token Auth, Restricted CORS และ Security Headers) และ Swagger Docs (`/docs`) |
 | **ORM & Data Validation** | **SQLAlchemy 2.0 + Pydantic v2** | จัดการโครงสร้างฐานข้อมูลและตรวจสอบความถูกต้องของข้อมูล (Schema Validation) |
-| **Database & Storage** | **SQLite (`sentinelai.db`) / PostgreSQL 16** | จัดเก็บข้อมูลระหว่าง Session และลบข้อมูลชั่วคราวทั้งหมดรวมถึง Session Audit Log (เหลือ `0` แถวทุกตาราง) เมื่อกด End Session |
+| **Database & Storage** | **SQLite (`sentinelai.db`, `secure_delete=ON`) / PostgreSQL 16** | จัดเก็บข้อมูลระหว่าง Session และลบข้อมูลชั่วคราวครบ 5 ตารางทุก Workspace (`all_workspaces=true`) เหลือ `0` แถวเมื่อกด End Session |
 | **AI & Threat Analysis** | **Deterministic Rule Engine + Hybrid AI Engine + MITRE Mapper** | คำนวณ Risk Score (`0–100`) รองรับ Wazuh Rule Level `0–16`, สกัด IOC, จับคู่ MITRE ATT&CK และสรุปผลวิเคราะห์ภาษาไทยพร้อม `evidence_citations` (รองรับปลั๊กอินเสริม Gemini / OpenAI / Ollama) |
-| **Automated Testing** | **Pytest (`TC01`–`TC16`, 16/16 Passed)** | ทดสอบครบวงจร: Ingest, Deduplication, Risk Score, MITRE Mapping, Ground Truth (`Precision/Recall/F1`), End Session DB Wipe (`TC15`) และ LLM Adapter/Fallback (`TC16`) |
+| **Automated Testing** | **Pytest (`TC01`–`TC17`, 17/17 Passed)** | ทดสอบครบวงจร: Ingest, Deduplication, Risk Score, MITRE Mapping, Ground Truth (`Precision/Recall/F1`), End Session Wipe (`TC15`), LLM Adapter/Fallback (`TC16`) และ Security IDOR/RBAC (`TC17`) |
 
 ---
 
@@ -155,15 +155,15 @@ d:\fightikeeee\
 │   ├── sentinelai.db                          # ไฟล์ฐานข้อมูล SQLite สำหรับโหมด Local Development
 │   ├── app\
 │   │   ├── __init__.py                        # ตัวจัดการ Pure-Python Loader รองรับ Windows App Control Policy
-│   │   ├── main.py                            # จุดเริ่มต้นของ FastAPI, ตั้งค่า CORS, สร้างตาราง และ Seed ข้อมูลตัวอย่างเริ่มต้น
+│   │   ├── main.py                            # จุดเริ่มต้นของ FastAPI, Restrictive CORS, Security Headers, API Token Guard และ Optional Demo Seed
 │   │   ├── core\
-│   │   │   ├── config.py                      # ตั้งค่าตัวแปรแวดล้อม (DATABASE_URL, AI_PROVIDER, GEMINI/OPENAI/OLLAMA, IOC_MODE)
-│   │   │   └── database.py                    # การเชื่อมต่อฐานข้อมูล SQLAlchemy Engine และ SessionLocal
+│   │   │   ├── config.py                      # ตั้งค่าตัวแปรแวดล้อม (DATABASE_URL, STRICT_RBAC, ALLOWED_ORIGINS, AUTO_SEED_DEMO, AI_PROVIDER, IOC_MODE)
+│   │   │   └── database.py                    # การเชื่อมต่อฐานข้อมูล SQLAlchemy + SQLite PRAGMA secure_delete=ON และ foreign_keys=ON
 │   │   ├── models\
 │   │   │   ├── alert.py                       # โมเดลฐานข้อมูล (SecurityAlert, AlertAnalysis, AnalystReviewRecord, AuditLog, ImportHistory)
 │   │   │   └── schemas.py                     # Pydantic Schemas สำหรับตรวจสอบ Request / Response ของทุก Endpoint
 │   │   ├── api\
-│   │   │   └── routes.py                      # รวม API Endpoints ทั้งหมด (Ingest JSON/CSV, Reanalyze, Analyst Decision, Clear Temporary Session)
+│   │   │   └── routes.py                      # รวม API Endpoints ทั้งหมด (พร้อม IDOR Guard, STRICT_RBAC และ Clear All Workspaces Session Wipe)
 │   │   ├── ai_engine\
 │   │   │   └── analyzer.py                    # Module 3: Built-in Deterministic Evidence AI Engine + อะแดปเตอร์ Gemini / OpenAI / Ollama พร้อม Fallback
 │   │   ├── rule_engine\
@@ -175,10 +175,11 @@ d:\fightikeeee\
 │   │       ├── ioc_enrichment.py              # Module 2: สกัดและตรวจสอบ IP, Domain, File Hash กับฐานข้อมูล Threat Intel
 │   │       └── triage_pipeline.py             # ตัวประสานงาน Pipeline ทั้งหมด (Normalization -> IOC -> MITRE -> Risk Scoring -> AI Analysis)
 │   └── tests\
-│       └── test_sentinel.py                   # ชุดทดสอบอัตโนมัติ 16 ข้อ (TC01–TC16: Ingest, Scoring, Ground Truth, End Session Wipe, LLM Adapters)
+│       └── test_sentinel.py                   # ชุดทดสอบอัตโนมัติ 17 ข้อ (TC01–TC17: Ingest, Scoring, Ground Truth, Wipe, LLM Adapters, IDOR/STRICT_RBAC)
 │
 └── frontend\                                  # ระบบหน้าบ้าน (React 18 + TypeScript + Tailwind CSS)
-    ├── Dockerfile                             # Dockerfile สำหรับสร้างอิมเมจ Frontend
+    ├── Dockerfile                             # Dockerfile สำหรับสร้างอิมเมจ Frontend (Node Build + Nginx Proxy)
+    ├── nginx.conf                             # Nginx Reverse Proxy ส่ง /api/ และ /health ไปยัง Backend + PostgreSQL 16 ใน Docker Compose
     ├── package.json                           # รายการ Dependencies และคำสั่งสคริปต์ (npm run dev, npm run build)
     ├── dev-server.mjs                         # Custom Node Dev Server (พอร์ต 3000) & Production Bundler พร้อม Cache-Busting และธีม Deep Navy
     ├── index.html                             # ไฟล์ HTML หลักของเว็บแอปพลิเคชัน
@@ -228,7 +229,7 @@ d:\fightikeeee\
 ---
 
 ## 6. ผลการทดสอบอัตโนมัติและเอกสารประกอบโครงการ (Test Results & Documentation)
-- **Automated Test Suite (`pytest`):** ผ่านครบ **`16 / 16` Test Cases (`TC01`–`TC16`)**
+- **Automated Test Suite (`pytest`):** ผ่านครบ **`17 / 17` Test Cases (`TC01`–`TC17`)** *(รวมทดสอบ Security IDOR Guard, `STRICT_RBAC` และ Complete Wipe `TC17`)*
 - **Ground Truth Evaluation ([ground_truth_eval.json](file:///d:/fightikeeee/datasets/ground_truth_eval.json), `N = 12`):**
   - **Precision:** `100.0%` (`TP = 10, FP = 0`) | **Recall:** `100.0%` (`TN = 2, FN = 0`) | **F1-Score:** `100.0%`
   - **Severity Exact Match:** `91.7%` (11/12) | **MITRE Mapping Accuracy:** `100.0%` (12/12)
@@ -243,11 +244,11 @@ d:\fightikeeee\
 ## 7. การเริ่มต้นใช้งานอย่างรวดเร็ว (Quick Start)
 
 ### วิธีที่ 1: ใช้งานออนไลน์ผ่าน GitHub Pages (ไม่ต้องติดตั้ง)
-- เปิดเบราว์เซอร์ไปที่: **`https://pumpkinjj23.github.io/SentinelAI/`** *(ทำงานผ่าน `browserFallbackEngine.ts` บนเบราว์เซอร์ได้ทันที)*
+- เปิดเบราว์เซอร์ไปที่: **`https://pumpkinjj23.github.io/SentinelAI/`** *(ทำงานผ่าน `browserFallbackEngine.ts` + `sessionStorage` บนเบราว์เซอร์ได้ทันที)*
 
 ### วิธีที่ 2: รันบนเครื่องแบบ Local (FastAPI พอร์ต 8080 + Frontend Dev Server พอร์ต 3000)
 
-1. **รันชุดทดสอบอัตโนมัติ (16 Test Cases) และเปิดเซิร์ฟเวอร์ Backend:**
+1. **รันชุดทดสอบอัตโนมัติ (17 Test Cases) และเปิดเซิร์ฟเวอร์ Backend:**
    ```powershell
    cd d:\fightikeeee\backend
    python -m pytest -q
@@ -265,8 +266,11 @@ d:\fightikeeee\
    - เว็บแอปพลิเคชัน (ผ่าน FastAPI Static Bundle): **`http://localhost:8080`**
    - เอกสาร REST API (Swagger UI): **`http://localhost:8080/docs`**
 
-### วิธีที่ 3: รันด้วย Docker Compose
+### วิธีที่ 3: รันด้วย Docker Compose (PostgreSQL 16 + FastAPI + Nginx Proxy)
 ```powershell
 cd d:\fightikeeee
 docker compose up --build -d
 ```
+- เว็บแอปพลิเคชัน (ผ่าน Nginx + Proxy ไปยัง Backend & PostgreSQL): **`http://localhost:5173`**
+- Backend API / Swagger UI: **`http://localhost:8000/docs`**
+- โหมด Docker เปิด **`STRICT_RBAC=true`** และปิด **`AUTO_SEED_DEMO=false`** เป็นค่าเริ่มต้น (ตั้งค่ารหัสผ่าน `POSTGRES_PASSWORD` เพิ่มเติมผ่าน `.env` ได้)
