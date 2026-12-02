@@ -856,7 +856,7 @@ export const IngestPage: React.FC<{
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700/80 pb-3">
           <h3 className="text-sm font-extrabold text-slate-900 dark:text-white uppercase flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            ส่วนที่ 3: ผลลัพธ์การนำเข้าข้อมูลล่าสุด (Import Result — {latestResult.filename})
+            ผลลัพธ์การนำเข้าข้อมูลล่าสุด (Import Result — {latestResult.filename})
           </h3>
           <span
             className={`px-3 py-1 rounded-full text-xs font-mono font-bold border ${
@@ -912,7 +912,7 @@ export const IngestPage: React.FC<{
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <History className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            ส่วนที่ 4: ประวัติการนำเข้าข้อมูล (Import History & Deduplication Log)
+            ประวัติการนำเข้าข้อมูล (Import History & Deduplication Log)
           </h3>
           <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
             * ระบบตรวจสอบ Event ID และข้อมูลเฉพาะของ Event (Rule ID, Host, IP, Description) เพื่อป้องกันการนำ Alert เดิมเข้าซ้ำ

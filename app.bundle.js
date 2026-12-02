@@ -24332,7 +24332,7 @@ const IngestPage = ({ alerts, workspaceId, userEmail, onIngestSuccess, onSelectE
             react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700/80 pb-3" },
                 react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900 dark:text-white uppercase flex items-center gap-2" },
                     react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-4 h-4 text-emerald-600 dark:text-emerald-400" }),
-                    "\u0E2A\u0E48\u0E27\u0E19\u0E17\u0E35\u0E48 3: \u0E1C\u0E25\u0E25\u0E31\u0E1E\u0E18\u0E4C\u0E01\u0E32\u0E23\u0E19\u0E33\u0E40\u0E02\u0E49\u0E32\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E25\u0E48\u0E32\u0E2A\u0E38\u0E14 (Import Result \u2014 ",
+                    "\u0E1C\u0E25\u0E25\u0E31\u0E1E\u0E18\u0E4C\u0E01\u0E32\u0E23\u0E19\u0E33\u0E40\u0E02\u0E49\u0E32\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E25\u0E48\u0E32\u0E2A\u0E38\u0E14 (Import Result \u2014 ",
                     latestResult.filename,
                     ")"),
                 react_1.default.createElement("span", { className: `px-3 py-1 rounded-full text-xs font-mono font-bold border ${latestResult.status === 'SUCCESS'
@@ -24360,7 +24360,7 @@ const IngestPage = ({ alerts, workspaceId, userEmail, onIngestSuccess, onSelectE
             react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" },
                 react_1.default.createElement("h3", { className: "text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2" },
                     react_1.default.createElement(lucide_react_1.History, { className: "w-4 h-4 text-emerald-600 dark:text-emerald-400" }),
-                    "\u0E2A\u0E48\u0E27\u0E19\u0E17\u0E35\u0E48 4: \u0E1B\u0E23\u0E30\u0E27\u0E31\u0E15\u0E34\u0E01\u0E32\u0E23\u0E19\u0E33\u0E40\u0E02\u0E49\u0E32\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 (Import History & Deduplication Log)"),
+                    "\u0E1B\u0E23\u0E30\u0E27\u0E31\u0E15\u0E34\u0E01\u0E32\u0E23\u0E19\u0E33\u0E40\u0E02\u0E49\u0E32\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 (Import History & Deduplication Log)"),
                 react_1.default.createElement("span", { className: "text-xs font-medium text-slate-500 dark:text-slate-400" }, "* \u0E23\u0E30\u0E1A\u0E1A\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A Event ID \u0E41\u0E25\u0E30\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E02\u0E2D\u0E07 Event (Rule ID, Host, IP, Description) \u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E1B\u0E49\u0E2D\u0E07\u0E01\u0E31\u0E19\u0E01\u0E32\u0E23\u0E19\u0E33 Alert \u0E40\u0E14\u0E34\u0E21\u0E40\u0E02\u0E49\u0E32\u0E0B\u0E49\u0E33")),
             react_1.default.createElement("div", { className: "overflow-x-auto" },
                 react_1.default.createElement("table", { className: "w-full text-left border-collapse" },
