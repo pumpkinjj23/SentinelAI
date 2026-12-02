@@ -209,6 +209,24 @@ d:\fightikeeee\
 
 ---
 
+## 5.1 ความปลอดภัยของข้อมูลและข้อจำกัดที่ทราบ (Data Handling & Known Limitations)
+
+**สิ่งที่ระบบทำเพื่อป้องกันข้อมูลตกค้าง (ตรวจสอบแล้วจากโค้ดจริง):**
+- **End Session ลบข้อมูลครบ 5 ตาราง** ใน [routes.py](file:///d:/fightikeeee/backend/app/api/routes.py) (`DELETE /api/alerts/clear-temporary`): `audit_logs`, `analyst_reviews`, `alert_analyses`, `security_alerts`, `import_history` โดยกรองตาม `workspace_id` และ `commit` ในธุรกรรมเดียว — ยืนยันด้วยชุดทดสอบ `TC15` ว่าเหลือ `0` แถวทุกตาราง
+- **SQLite `PRAGMA secure_delete=ON`** ใน [database.py](file:///d:/fightikeeee/backend/app/core/database.py): เขียนทับแถวที่ถูกลบด้วยค่าศูนย์บนดิสก์ ลดโอกาสกู้คืนข้อมูลจากไฟล์ `sentinelai.db`
+- **โหมด GitHub Pages (ไม่มี Backend) ใช้ `sessionStorage`** แทน `localStorage` ใน [browserFallbackEngine.ts](file:///d:/fightikeeee/frontend/src/services/browserFallbackEngine.ts): ข้อมูลจะถูกลบอัตโนมัติเมื่อปิดแท็บ/หน้าต่าง และลบทันทีเมื่อกด End Session (คีย์ `localStorage` จากเวอร์ชันเก่าจะถูกล้างทิ้งอัตโนมัติ)
+
+**ข้อจำกัดที่ทราบ (ต้องปรับปรุงก่อนนำไปใช้เป็นระบบ SOC จริงในองค์กร):**
+| ประเด็น | รายละเอียด | แนวทางแก้ไขสำหรับ Production |
+| :--- | :--- | :--- |
+| **ไม่มีการยืนยันตัวตน (No Authentication)** | ชื่อผู้ตรวจสอบ (Analyst / Reviewer) กรอกเองได้อิสระ จึง **ไม่สามารถพิสูจน์ได้ว่าผู้บันทึกเป็นบุคคลนั้นจริง** (Non-repudiation) เหมาะสำหรับการสาธิต/ใช้งานส่วนบุคคลเท่านั้น | เชื่อมต่อ SSO / OAuth2 / LDAP และผูกชื่อผู้ตรวจสอบกับบัญชีที่ยืนยันแล้ว |
+| **End Session ไม่มีการตรวจสิทธิ์** | Endpoint `clear-temporary` เรียกได้โดยไม่ต้องยืนยันตัวตน (สอดคล้องกับแนวคิดไม่มี Login) | จำกัดสิทธิ์ให้เฉพาะเจ้าของ Session / Session Token |
+| **Audit Log ถูกลบเมื่อ End Session** | เป็นไปตามการออกแบบ Temporary Session แต่ **ขัดกับแนวปฏิบัติ SOC จริง** ที่ต้องเก็บ Audit Trail ไว้ตรวจสอบย้อนหลัง | เพิ่มโหมด Retention Policy แยก (เช่น เก็บ Audit Log แบบ Append-Only / WORM) |
+| **PostgreSQL Dead Tuples** | เมื่อใช้ PostgreSQL แถวที่ลบยังอยู่ในหน้าข้อมูลจนกว่าจะ `VACUUM` | ตั้ง `autovacuum` และเข้ารหัสดิสก์ (Encryption at Rest) |
+| **ข้อมูลตัวอย่างถูก Seed ใหม่เมื่อรีสตาร์ท Backend** | [main.py](file:///d:/fightikeeee/backend/app/main.py) โหลดชุดข้อมูลตัวอย่างอัตโนมัติเมื่อฐานข้อมูลว่าง (เพื่อการสาธิต) | ปิดการ Seed ด้วยตัวแปรแวดล้อมใน Production |
+
+---
+
 ## 6. ผลการทดสอบอัตโนมัติและเอกสารประกอบโครงการ (Test Results & Documentation)
 - **Automated Test Suite (`pytest`):** ผ่านครบ **`16 / 16` Test Cases (`TC01`–`TC16`)**
 - **Ground Truth Evaluation ([ground_truth_eval.json](file:///d:/fightikeeee/datasets/ground_truth_eval.json), `N = 12`):**

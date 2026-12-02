@@ -13,6 +13,31 @@ import {
 const STORAGE_ALERTS_KEY = 'sentinelai_ghpages_alerts_v1';
 const STORAGE_AUDIT_KEY = 'sentinelai_ghpages_audit_v1';
 
+/**
+ * Temporary Session storage: uses sessionStorage (auto-wiped when the browser tab/window closes)
+ * instead of localStorage (which persists indefinitely). Also purges any legacy localStorage
+ * copies left by older builds so no alert/audit data lingers on the device.
+ */
+const sessionStore: Storage | null = (() => {
+  try {
+    return typeof window !== 'undefined' ? window.sessionStorage : null;
+  } catch {
+    return null;
+  }
+})();
+
+(() => {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(STORAGE_ALERTS_KEY);
+      window.localStorage.removeItem(STORAGE_AUDIT_KEY);
+      window.localStorage.removeItem('sentinelai_saved_reports');
+    }
+  } catch {
+    // ignore
+  }
+})();
+
 const INITIAL_DEMO_PAYLOADS: Record<string, unknown>[] = [
   {
     id: 'wazuh-170001',
@@ -433,7 +458,7 @@ function buildAlertFromPayload(raw: Record<string, unknown>, idNum: number): Sec
 
 export function loadLocalAlerts(): SecurityAlert[] {
   try {
-    const raw = localStorage.getItem(STORAGE_ALERTS_KEY);
+    const raw = sessionStore?.getItem(STORAGE_ALERTS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
@@ -448,7 +473,7 @@ export function loadLocalAlerts(): SecurityAlert[] {
 
 export function saveLocalAlerts(alerts: SecurityAlert[]): void {
   try {
-    localStorage.setItem(STORAGE_ALERTS_KEY, JSON.stringify(alerts));
+    sessionStore?.setItem(STORAGE_ALERTS_KEY, JSON.stringify(alerts));
   } catch {
     // ignore
   }
@@ -456,7 +481,7 @@ export function saveLocalAlerts(alerts: SecurityAlert[]): void {
 
 export function loadLocalAuditLogs(): AuditLog[] {
   try {
-    const raw = localStorage.getItem(STORAGE_AUDIT_KEY);
+    const raw = sessionStore?.getItem(STORAGE_AUDIT_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
@@ -469,7 +494,7 @@ export function loadLocalAuditLogs(): AuditLog[] {
 
 export function saveLocalAuditLogs(logs: AuditLog[]): void {
   try {
-    localStorage.setItem(STORAGE_AUDIT_KEY, JSON.stringify(logs));
+    sessionStore?.setItem(STORAGE_AUDIT_KEY, JSON.stringify(logs));
   } catch {
     // ignore
   }
