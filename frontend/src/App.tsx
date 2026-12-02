@@ -168,7 +168,11 @@ export function App() {
       const wsIdToUse = targetWs ? targetWs.id : 'ws-default-001';
       if (targetWs && targetWs.id !== activeWorkspaceId) {
         setActiveWorkspaceId(targetWs.id);
-        localStorage.setItem('sentinelai_workspace_id', targetWs.id);
+        try {
+          sessionStorage.setItem('sentinelai_workspace_id', targetWs.id);
+        } catch {
+          // ignore
+        }
       }
 
       const [sumData, alertsData, logsData] = await Promise.all([
@@ -248,9 +252,11 @@ export function App() {
 
   const handleEndSession = async () => {
     try {
-      const res = await clearTemporaryAlerts(activeWorkspace?.id);
+      const res = await clearTemporaryAlerts(activeWorkspace?.id, currentUser.email, true);
       try {
         localStorage.removeItem('sentinelai_saved_reports');
+        localStorage.removeItem('sentinelai_workspace_id');
+        sessionStorage.removeItem('sentinelai_workspace_id');
       } catch {
         // ignore
       }

@@ -21536,7 +21536,12 @@ function App() {
             const wsIdToUse = targetWs ? targetWs.id : 'ws-default-001';
             if (targetWs && targetWs.id !== activeWorkspaceId) {
                 setActiveWorkspaceId(targetWs.id);
-                localStorage.setItem('sentinelai_workspace_id', targetWs.id);
+                try {
+                    sessionStorage.setItem('sentinelai_workspace_id', targetWs.id);
+                }
+                catch {
+                    // ignore
+                }
             }
             const [sumData, alertsData, logsData] = await Promise.all([
                 (0, api_1.fetchDashboardSummary)(wsIdToUse, currentUser.email),
@@ -21605,9 +21610,11 @@ function App() {
     };
     const handleEndSession = async () => {
         try {
-            const res = await (0, api_1.clearTemporaryAlerts)(activeWorkspace?.id);
+            const res = await (0, api_1.clearTemporaryAlerts)(activeWorkspace?.id, currentUser.email, true);
             try {
                 localStorage.removeItem('sentinelai_saved_reports');
+                localStorage.removeItem('sentinelai_workspace_id');
+                sessionStorage.removeItem('sentinelai_workspace_id');
             }
             catch {
                 // ignore
@@ -26442,10 +26449,17 @@ async function fetchDashboardSummary(workspaceId, userEmail) {
         return (0, browserFallbackEngine_1.buildLocalDashboardSummary)((0, browserFallbackEngine_1.loadLocalAlerts)());
     }
 }
-async function clearTemporaryAlerts(workspaceId) {
+async function clearTemporaryAlerts(workspaceId, userEmail, allWorkspaces = true) {
     try {
-        const qs = workspaceId ? `?workspace_id=${encodeURIComponent(workspaceId)}` : '';
-        const res = await fetch(`${API_BASE}/alerts/clear-temporary${qs}`, {
+        const qs = new URLSearchParams();
+        if (workspaceId)
+            qs.set('workspace_id', workspaceId);
+        if (userEmail)
+            qs.set('user_email', userEmail);
+        if (allWorkspaces)
+            qs.set('all_workspaces', 'true');
+        const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+        const res = await fetch(`${API_BASE}/alerts/clear-temporary${queryStr}`, {
             method: 'DELETE',
         });
         if (!res.ok)

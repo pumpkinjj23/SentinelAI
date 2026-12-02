@@ -20,6 +20,7 @@ from app.api.routes import (
     ingest_json_alerts,
     list_alerts,
     list_audit_logs,
+    list_known_users,
     list_workspace_members,
     list_workspaces,
     seed_demo_datasets,
@@ -66,11 +67,22 @@ class InProcessFastAPIClient:
     Executes FastAPI route handlers and Pydantic response validation in-process
     without requiring Windows loopback socketpair threads.
     """
-    def delete(self, path: str, workspace_id: Optional[str] = None) -> _Response:
+    def delete(
+        self,
+        path: str,
+        workspace_id: Optional[str] = None,
+        user_email: Optional[str] = None,
+        all_workspaces: bool = False,
+    ) -> _Response:
         db = TestingSessionLocal()
         try:
             if path == "/api/alerts/clear-temporary":
-                res = clear_temporary_alerts(workspace_id=workspace_id, db=db)
+                res = clear_temporary_alerts(
+                    workspace_id=workspace_id,
+                    user_email=user_email,
+                    all_workspaces=all_workspaces,
+                    db=db,
+                )
                 return _Response(200, res)
             return _Response(404, {"detail": "Not found"})
         except HTTPException as exc:
@@ -174,14 +186,29 @@ class InProcessFastAPIClient:
                 validated = [AuditLogSchema.model_validate(l) for l in res]
                 return _Response(200, validated)
 
+            if path == "/api/users":
+                res = list_known_users(workspace_id=workspace_id, user_email=user_email, db=db)
+                validated = [UserSchema.model_validate(u) for u in res]
+                return _Response(200, validated)
+
             if path.startswith("/api/alerts/") and path.endswith("/report"):
                 alert_id = int(path.split("/")[3])
-                res = generate_incident_report(alert_id=alert_id, db=db)
+                res = generate_incident_report(
+                    alert_id=alert_id,
+                    workspace_id=workspace_id,
+                    user_email=user_email,
+                    db=db,
+                )
                 return _Response(200, res)
 
             if path.startswith("/api/alerts/"):
                 alert_id = int(path.split("/")[3])
-                res = get_alert_detail(alert_id=alert_id, db=db)
+                res = get_alert_detail(
+                    alert_id=alert_id,
+                    workspace_id=workspace_id,
+                    user_email=user_email,
+                    db=db,
+                )
                 validated = SecurityAlertSchema.model_validate(res)
                 return _Response(200, validated)
 
@@ -751,6 +778,81 @@ def test_tc16_llm_provider_adapters_and_fallback(monkeypatch):
     res_fb = analyze_alert_with_ai(sample_alert, sample_risk, [], sample_mitre)
     assert res_fb["ai_provider"] == "mock-evidence-engine"
     assert len(res_fb["recommendations"]) >= 3
+
+
+def test_tc17_security_idor_strict_rbac_and_all_workspace_wipe(monkeypatch):
+    """TC17: Verify IDOR protection on /alerts/{id} & /report, anonymous /users block, STRICT_RBAC fail-closed, and all_workspaces wipe"""
+    from app.core.config import settings
+    from app.models.alert import (
+        SecurityAlert,
+        AlertAnalysis,
+        AnalystReviewRecord,
+        ImportHistory,
+        AuditLog,
+    )
+
+    # Create isolated second workspace owned by owner_b@sentinelai.soc
+    ws_b = client.post(
+        "/api/workspaces",
+        json={"name": "Sec Audit WS", "owner_email": "owner_b@sentinelai.soc", "owner_name": "Owner B"},
+    ).json()["workspace_code"]
+
+    payload_a = {
+        "id": "sec-ws-a-01",
+        "rule": {"id": "5712", "level": 12, "description": "Workspace A Secret Alert"},
+        "agent": {"name": "secret-srv-a"},
+        "data": {"srcip": "185.220.101.45"},
+    }
+    payload_b = {
+        "id": "sec-ws-b-01",
+        "rule": {"id": "5712", "level": 12, "description": "Workspace B Secret Alert"},
+        "agent": {"name": "secret-srv-b"},
+        "data": {"srcip": "185.220.101.46"},
+    }
+    a1 = client.post("/api/alerts/ingest/json", json=payload_a, workspace_id="SNT-WS-001").json()["alerts"][0]
+    b1 = client.post(
+        "/api/alerts/ingest/json",
+        json=payload_b,
+        workspace_id=ws_b,
+        user_email="owner_b@sentinelai.soc",
+    ).json()["alerts"][0]
+
+    # 1. Cross-workspace IDOR on /alerts/{id} and /report must fail (403 for outsider, 404 for wrong workspace_id)
+    assert client.get(f"/api/alerts/{a1['id']}", workspace_id="SNT-WS-001", user_email="owner_b@sentinelai.soc").status_code == 403
+    assert client.get(f"/api/alerts/{a1['id']}/report", workspace_id="SNT-WS-001", user_email="owner_b@sentinelai.soc").status_code == 403
+    assert client.get(f"/api/alerts/{b1['id']}", workspace_id="SNT-WS-001", user_email="owner@sentinelai.soc").status_code == 403
+    assert client.get(f"/api/alerts/{b1['id']}/report", workspace_id="SNT-WS-001", user_email="owner@sentinelai.soc").status_code == 403
+
+    # 2. /api/users must block anonymous callers even when STRICT_RBAC=False
+    assert client.get("/api/users").status_code == 403
+    assert client.get("/api/users", workspace_id=ws_b, user_email="owner_b@sentinelai.soc").status_code == 200
+
+    # 3. STRICT_RBAC=True must fail closed (403) when user_email is omitted
+    monkeypatch.setattr(settings, "STRICT_RBAC", True)
+    assert client.get("/api/alerts", workspace_id="SNT-WS-001").status_code == 403
+    assert client.get("/api/audit-logs", workspace_id="SNT-WS-001").status_code == 403
+    assert client.delete("/api/alerts/clear-temporary", workspace_id="SNT-WS-001").status_code == 403
+    assert client.get("/api/alerts", workspace_id="SNT-WS-001", user_email="owner@sentinelai.soc").status_code == 200
+
+    # 4. End Session with all_workspaces=True wipes BOTH SNT-WS-001 and ws_b completely
+    wipe = client.delete(
+        "/api/alerts/clear-temporary",
+        workspace_id="SNT-WS-001",
+        user_email="owner@sentinelai.soc",
+        all_workspaces=True,
+    )
+    assert wipe.status_code == 200
+    assert wipe.json()["deleted_count"] == 2
+    db = TestingSessionLocal()
+    try:
+        assert db.query(SecurityAlert).count() == 0
+        assert db.query(AlertAnalysis).count() == 0
+        assert db.query(AnalystReviewRecord).count() == 0
+        assert db.query(ImportHistory).count() == 0
+        assert db.query(AuditLog).count() == 0
+    finally:
+        db.close()
+
 
 
 

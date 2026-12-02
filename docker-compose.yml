@@ -6,15 +6,16 @@ services:
     container_name: sentinelai-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: sentinel
-      POSTGRES_PASSWORD: sentinel_password
-      POSTGRES_DB: sentinel_db
+      POSTGRES_USER: ${POSTGRES_USER:-sentinel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentinel_dev_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-sentinel_db}
     ports:
-      - "5432:5432"
+      # Bind only to loopback so PostgreSQL is not exposed on external network interfaces
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sentinel -d sentinel_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sentinel} -d ${POSTGRES_DB:-sentinel_db}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -26,7 +27,10 @@ services:
     container_name: sentinelai-backend
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://sentinel:sentinel_password@postgres:5432/sentinel_db
+      DATABASE_URL: postgresql://${POSTGRES_USER:-sentinel}:${POSTGRES_PASSWORD:-sentinel_dev_change_me}@postgres:5432/${POSTGRES_DB:-sentinel_db}
+      STRICT_RBAC: ${STRICT_RBAC:-true}
+      AUTO_SEED_DEMO: ${AUTO_SEED_DEMO:-false}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000}
       AI_PROVIDER: ${AI_PROVIDER:-mock}
       IOC_MODE: ${IOC_MODE:-mock}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}

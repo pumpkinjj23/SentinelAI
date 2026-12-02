@@ -211,19 +211,19 @@ d:\fightikeeee\
 
 ## 5.1 ความปลอดภัยของข้อมูลและข้อจำกัดที่ทราบ (Data Handling & Known Limitations)
 
-**สิ่งที่ระบบทำเพื่อป้องกันข้อมูลตกค้าง (ตรวจสอบแล้วจากโค้ดจริง):**
-- **End Session ลบข้อมูลครบ 5 ตาราง** ใน [routes.py](file:///d:/fightikeeee/backend/app/api/routes.py) (`DELETE /api/alerts/clear-temporary`): `audit_logs`, `analyst_reviews`, `alert_analyses`, `security_alerts`, `import_history` โดยกรองตาม `workspace_id` และ `commit` ในธุรกรรมเดียว — ยืนยันด้วยชุดทดสอบ `TC15` ว่าเหลือ `0` แถวทุกตาราง
+**สิ่งที่ระบบทำเพื่อป้องกันข้อมูลตกค้างและความปลอดภัย (ตรวจสอบแล้วจากโค้ดจริง):**
+- **End Session ลบข้อมูลครบ 5 ตาราง** ใน [routes.py](file:///d:/fightikeeee/backend/app/api/routes.py) (`DELETE /api/alerts/clear-temporary?all_workspaces=true`): ล้างทั้ง `audit_logs`, `analyst_reviews`, `alert_analyses`, `security_alerts` และ `import_history` ครบทุก Workspace ในธุรกรรมเดียว — ยืนยันด้วย `TC15` และ `TC17` ว่าเหลือ `0` แถวทุกตาราง
+- **ป้องกัน IDOR & Fail-Closed RBAC:** Endpoint `/api/alerts/{id}` และ `/api/alerts/{id}/report` ตรวจสิทธิ์สมาชิกและขอบเขต `workspace_id`, `/api/users` บล็อกผู้เรียกที่ไม่ระบุตัวตน (`403`), รองรับโหมด **`STRICT_RBAC=true`** (เปิดเป็นค่าเริ่มต้นใน [docker-compose.yml](file:///d:/fightikeeee/docker-compose.yml)) + **`API_AUTH_TOKEN`**, และจำกัด CORS Origin ชัดเจนใน [main.py](file:///d:/fightikeeee/backend/app/main.py) (ไม่ใช้ `allow_origins=["*"]`)
+- **Docker Proxy สำหรับ PostgreSQL จริง:** [frontend/nginx.conf](file:///d:/fightikeeee/frontend/nginx.conf) ทำหน้าที่ Proxy `/api/` ไปยัง FastAPI + PostgreSQL 16 (ผูกพอร์ต PostgreSQL เฉพาะ `127.0.0.1:5432` และปิด `AUTO_SEED_DEMO=false` ใน Docker)
 - **SQLite `PRAGMA secure_delete=ON`** ใน [database.py](file:///d:/fightikeeee/backend/app/core/database.py): เขียนทับแถวที่ถูกลบด้วยค่าศูนย์บนดิสก์ ลดโอกาสกู้คืนข้อมูลจากไฟล์ `sentinelai.db`
 - **โหมด GitHub Pages (ไม่มี Backend) ใช้ `sessionStorage`** แทน `localStorage` ใน [browserFallbackEngine.ts](file:///d:/fightikeeee/frontend/src/services/browserFallbackEngine.ts): ข้อมูลจะถูกลบอัตโนมัติเมื่อปิดแท็บ/หน้าต่าง และลบทันทีเมื่อกด End Session (คีย์ `localStorage` จากเวอร์ชันเก่าจะถูกล้างทิ้งอัตโนมัติ)
 
-**ข้อจำกัดที่ทราบ (ต้องปรับปรุงก่อนนำไปใช้เป็นระบบ SOC จริงในองค์กร):**
+**ข้อจำกัดที่ทราบ (สำหรับการนำไปใช้ระดับ Production เต็มรูปแบบ):**
 | ประเด็น | รายละเอียด | แนวทางแก้ไขสำหรับ Production |
 | :--- | :--- | :--- |
-| **ไม่มีการยืนยันตัวตน (No Authentication)** | ชื่อผู้ตรวจสอบ (Analyst / Reviewer) กรอกเองได้อิสระ จึง **ไม่สามารถพิสูจน์ได้ว่าผู้บันทึกเป็นบุคคลนั้นจริง** (Non-repudiation) เหมาะสำหรับการสาธิต/ใช้งานส่วนบุคคลเท่านั้น | เชื่อมต่อ SSO / OAuth2 / LDAP และผูกชื่อผู้ตรวจสอบกับบัญชีที่ยืนยันแล้ว |
-| **End Session ไม่มีการตรวจสิทธิ์** | Endpoint `clear-temporary` เรียกได้โดยไม่ต้องยืนยันตัวตน (สอดคล้องกับแนวคิดไม่มี Login) | จำกัดสิทธิ์ให้เฉพาะเจ้าของ Session / Session Token |
-| **Audit Log ถูกลบเมื่อ End Session** | เป็นไปตามการออกแบบ Temporary Session แต่ **ขัดกับแนวปฏิบัติ SOC จริง** ที่ต้องเก็บ Audit Trail ไว้ตรวจสอบย้อนหลัง | เพิ่มโหมด Retention Policy แยก (เช่น เก็บ Audit Log แบบ Append-Only / WORM) |
+| **ไม่มี Login / Passwordless Model** | แนวคิดของโครงงานออกแบบให้ไม่ต้อง Login จึงรับค่า `user_email` / ชื่อผู้ตรวจสอบโดยไม่มีรหัสผ่านหรือ OAuth (เว้นแต่ตั้ง `API_AUTH_TOKEN` เพิ่ม) | เชื่อมต่อ SSO / OAuth2 / OIDC + JWT จริง และผูกชื่อผู้ตรวจสอบจาก Token |
+| **Audit Log ถูกลบเมื่อ End Session** | เป็นไปตามข้อกำหนด Temporary Session แต่ในองค์กรจริงมักต้องเก็บ Audit Trail ไว้ตรวจสอบย้อนหลัง | เพิ่มโหมด Retention Policy แยก (Append-Only / WORM) |
 | **PostgreSQL Dead Tuples** | เมื่อใช้ PostgreSQL แถวที่ลบยังอยู่ในหน้าข้อมูลจนกว่าจะ `VACUUM` | ตั้ง `autovacuum` และเข้ารหัสดิสก์ (Encryption at Rest) |
-| **ข้อมูลตัวอย่างถูก Seed ใหม่เมื่อรีสตาร์ท Backend** | [main.py](file:///d:/fightikeeee/backend/app/main.py) โหลดชุดข้อมูลตัวอย่างอัตโนมัติเมื่อฐานข้อมูลว่าง (เพื่อการสาธิต) | ปิดการ Seed ด้วยตัวแปรแวดล้อมใน Production |
 
 ---
 

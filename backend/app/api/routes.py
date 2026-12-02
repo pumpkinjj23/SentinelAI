@@ -96,12 +96,19 @@ def _check_member_role(
     ws: Workspace,
     user_email: Optional[str],
     allowed_roles: Tuple[str, ...] = ("OWNER", "ANALYST", "VIEWER"),
+    require_identity: bool = False,
 ) -> str:
     """
     Verifies the user's membership and role inside the target Workspace.
-    If user_email is omitted (e.g., automated backend tests), defaults to OWNER.
+    When STRICT_RBAC=True or require_identity=True, anonymous callers without user_email
+    are rejected (403) instead of failing open to OWNER.
     """
     if not user_email or not user_email.strip():
+        if settings.STRICT_RBAC or require_identity:
+            raise HTTPException(
+                status_code=403,
+                detail="ต้องระบุตัวตนสมาชิก (user_email) ที่ได้รับอนุญาตใน Workspace ก่อนเข้าถึงข้อมูล",
+            )
         return "OWNER"
 
     clean_email = user_email.strip().lower()
@@ -166,12 +173,29 @@ def verify_passwordless_email(
 
 
 @router.get("/users", response_model=List[UserSchema])
-def list_known_users(db: Session = Depends(get_db)):
+def list_known_users(
+    workspace_id: Optional[str] = Query(None, description="Workspace UUID or code"),
+    user_email: Optional[str] = Query(None, description="Verified OWNER email required"),
+    db: Session = Depends(get_db),
+):
     """
-    Returns preset & registered Passwordless SOC users for quick role-switching demonstration.
+    Returns members belonging to the authorized caller's Workspace only.
+    Requires explicit OWNER identity to prevent anonymous email enumeration.
     """
-    ensure_default_workspaces(db)
-    return db.query(User).order_by(User.created_at.asc()).all()
+    ws = _resolve_workspace(db, workspace_id)
+    _check_member_role(db, ws, user_email, allowed_roles=("OWNER",), require_identity=True)
+    member_user_ids = [
+        m.user_id
+        for m in db.query(WorkspaceMember).filter(WorkspaceMember.workspace_id == ws.id).all()
+    ]
+    if not member_user_ids:
+        return []
+    return (
+        db.query(User)
+        .filter(User.id.in_(member_user_ids))
+        .order_by(User.created_at.asc())
+        .all()
+    )
 
 
 @router.get("/workspaces", response_model=List[WorkspaceSchema])
@@ -947,42 +971,54 @@ def seed_demo_datasets(
 @router.delete("/alerts/clear-temporary")
 def clear_temporary_alerts(
     workspace_id: Optional[str] = Query(None, description="Workspace UUID or code"),
+    user_email: Optional[str] = Query(None, description="Verified member email (OWNER or ANALYST)"),
+    all_workspaces: bool = Query(False, description="When true, wipes temporary data across ALL workspaces"),
     db: Session = Depends(get_db),
 ):
     """
     Ends the current temporary analysis session and wipes all temporary session data
-    for the workspace: AuditLog (Session Audit Logs), AnalystReviewRecord, AlertAnalysis,
-    SecurityAlert, and ImportHistory, while the user keeps downloaded PDF/CSV reports.
+    (AuditLog, AnalystReviewRecord, AlertAnalysis, SecurityAlert, ImportHistory).
+    When all_workspaces=True, wipes every workspace so 0 temporary rows remain in PostgreSQL/SQLite.
     """
     ws = _resolve_workspace(db, workspace_id)
-    deleted_audit_cnt = (
-        db.query(AuditLog)
-        .filter(AuditLog.workspace_id == ws.id)
-        .delete(synchronize_session=False)
-    )
-    deleted_reviews_cnt = (
-        db.query(AnalystReviewRecord)
-        .filter(AnalystReviewRecord.workspace_id == ws.id)
-        .delete(synchronize_session=False)
-    )
-    deleted_analyses_cnt = (
-        db.query(AlertAnalysis)
-        .filter(AlertAnalysis.workspace_id == ws.id)
-        .delete(synchronize_session=False)
-    )
-    deleted_alerts_cnt = (
-        db.query(SecurityAlert)
-        .filter(SecurityAlert.workspace_id == ws.id)
-        .delete(synchronize_session=False)
-    )
-    deleted_imports_cnt = (
-        db.query(ImportHistory)
-        .filter(ImportHistory.workspace_id == ws.id)
-        .delete(synchronize_session=False)
-    )
+    _check_member_role(db, ws, user_email, allowed_roles=("OWNER", "ANALYST"))
+
+    if all_workspaces:
+        deleted_audit_cnt = db.query(AuditLog).delete(synchronize_session=False)
+        deleted_reviews_cnt = db.query(AnalystReviewRecord).delete(synchronize_session=False)
+        deleted_analyses_cnt = db.query(AlertAnalysis).delete(synchronize_session=False)
+        deleted_alerts_cnt = db.query(SecurityAlert).delete(synchronize_session=False)
+        deleted_imports_cnt = db.query(ImportHistory).delete(synchronize_session=False)
+    else:
+        deleted_audit_cnt = (
+            db.query(AuditLog)
+            .filter(AuditLog.workspace_id == ws.id)
+            .delete(synchronize_session=False)
+        )
+        deleted_reviews_cnt = (
+            db.query(AnalystReviewRecord)
+            .filter(AnalystReviewRecord.workspace_id == ws.id)
+            .delete(synchronize_session=False)
+        )
+        deleted_analyses_cnt = (
+            db.query(AlertAnalysis)
+            .filter(AlertAnalysis.workspace_id == ws.id)
+            .delete(synchronize_session=False)
+        )
+        deleted_alerts_cnt = (
+            db.query(SecurityAlert)
+            .filter(SecurityAlert.workspace_id == ws.id)
+            .delete(synchronize_session=False)
+        )
+        deleted_imports_cnt = (
+            db.query(ImportHistory)
+            .filter(ImportHistory.workspace_id == ws.id)
+            .delete(synchronize_session=False)
+        )
     db.commit()
     return {
         "status": "CLEARED",
+        "scope": "ALL_WORKSPACES" if all_workspaces else ws.workspace_code,
         "deleted_count": deleted_alerts_cnt,
         "deleted_audit_logs": deleted_audit_cnt,
         "deleted_reviews": deleted_reviews_cnt,
@@ -1030,10 +1066,21 @@ def list_alerts(
 
 
 @router.get("/alerts/{alert_id}", response_model=SecurityAlertSchema)
-def get_alert_detail(alert_id: int, db: Session = Depends(get_db)):
+def get_alert_detail(
+    alert_id: int,
+    workspace_id: Optional[str] = Query(None, description="Workspace UUID or code"),
+    user_email: Optional[str] = Query(None, description="Verified member email"),
+    db: Session = Depends(get_db),
+):
     alert = db.query(SecurityAlert).filter(SecurityAlert.id == alert_id).first()
     if not alert:
         raise HTTPException(status_code=404, detail=f"Alert ID {alert_id} not found.")
+    ws = _resolve_workspace(db, alert.workspace_id)
+    _check_member_role(db, ws, user_email, allowed_roles=("OWNER", "ANALYST", "VIEWER"))
+    if workspace_id:
+        requested_ws = _resolve_workspace(db, workspace_id)
+        if alert.workspace_id != requested_ws.id:
+            raise HTTPException(status_code=404, detail=f"Alert ID {alert_id} not found in this workspace.")
     return alert
 
 
@@ -1307,14 +1354,27 @@ def reanalyze_alert(
 
 
 @router.get("/alerts/{alert_id}/report")
-def generate_incident_report(alert_id: int, db: Session = Depends(get_db)):
+def generate_incident_report(
+    alert_id: int,
+    workspace_id: Optional[str] = Query(None, description="Workspace UUID or code"),
+    user_email: Optional[str] = Query(None, description="Verified member email"),
+    db: Session = Depends(get_db),
+):
     """
     TC12: Generates a comprehensive Incident Triage Report with separated Raw Evidence,
     AI Analysis (5 Questions), IOC Enrichment, MITRE ATT&CK Mappings, and Analyst Audit Trail.
+    Enforces Workspace isolation and RBAC membership verification.
     """
     alert = db.query(SecurityAlert).filter(SecurityAlert.id == alert_id).first()
     if not alert or not alert.analysis:
         raise HTTPException(status_code=404, detail=f"Alert ID {alert_id} or its analysis not found.")
+
+    ws = _resolve_workspace(db, alert.workspace_id)
+    _check_member_role(db, ws, user_email, allowed_roles=("OWNER", "ANALYST", "VIEWER"))
+    if workspace_id:
+        requested_ws = _resolve_workspace(db, workspace_id)
+        if alert.workspace_id != requested_ws.id:
+            raise HTTPException(status_code=404, detail=f"Alert ID {alert_id} not found in this workspace.")
 
     an = alert.analysis
     mitre_lines = "\n".join(

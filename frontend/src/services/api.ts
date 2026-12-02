@@ -269,7 +269,9 @@ export async function fetchDashboardSummary(
 }
 
 export async function clearTemporaryAlerts(
-  workspaceId?: string
+  workspaceId?: string,
+  userEmail?: string,
+  allWorkspaces = true
 ): Promise<{
   status: string;
   deleted_count: number;
@@ -279,8 +281,12 @@ export async function clearTemporaryAlerts(
   deleted_imports?: number;
 }> {
   try {
-    const qs = workspaceId ? `?workspace_id=${encodeURIComponent(workspaceId)}` : '';
-    const res = await fetch(`${API_BASE}/alerts/clear-temporary${qs}`, {
+    const qs = new URLSearchParams();
+    if (workspaceId) qs.set('workspace_id', workspaceId);
+    if (userEmail) qs.set('user_email', userEmail);
+    if (allWorkspaces) qs.set('all_workspaces', 'true');
+    const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await fetch(`${API_BASE}/alerts/clear-temporary${queryStr}`, {
       method: 'DELETE',
     });
     if (!res.ok) throw new Error('ไม่สามารถล้างข้อมูลชั่วคราวได้');

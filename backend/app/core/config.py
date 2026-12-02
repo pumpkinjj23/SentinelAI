@@ -25,7 +25,17 @@ class Settings(BaseSettings):
     ABUSEIPDB_API_KEY: str = os.getenv("ABUSEIPDB_API_KEY", "")
     VIRUSTOTAL_API_KEY: str = os.getenv("VIRUSTOTAL_API_KEY", "")
 
-    # 2FA & Security Encryption Settings
+    # Security, CORS, & Access Control Settings
+    # Set STRICT_RBAC=true (default in Docker/Production) to reject requests lacking a valid member identity
+    STRICT_RBAC: bool = os.getenv("STRICT_RBAC", "false").lower() in ("1", "true", "yes")
+    API_AUTH_TOKEN: str = os.getenv("API_AUTH_TOKEN", "")
+    ALLOWED_ORIGINS: str = os.getenv(
+        "ALLOWED_ORIGINS",
+        "http://localhost:3000,http://127.0.0.1:3000,http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000",
+    )
+    AUTO_SEED_DEMO: bool = os.getenv("AUTO_SEED_DEMO", "true").lower() in ("1", "true", "yes")
+
+    # 2FA & Security Encryption Settings (Optional enterprise mode)
     # 32-byte URL-safe base64 Fernet key for encrypting per-user TOTP secrets at rest
     TOTP_ENCRYPTION_KEY: str = os.getenv(
         "TOTP_ENCRYPTION_KEY",

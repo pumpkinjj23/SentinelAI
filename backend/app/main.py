@@ -1,9 +1,9 @@
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from app.api.routes import router as api_router
 from app.core.config import settings
 from app.core.database import Base, SessionLocal, engine
@@ -71,7 +71,8 @@ def seed_initial_data_if_empty():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
-    seed_initial_data_if_empty()
+    if settings.AUTO_SEED_DEMO:
+        seed_initial_data_if_empty()
     yield
 
 
@@ -85,13 +86,36 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+allowed_origins = [
+    origin.strip()
+    for origin in settings.ALLOWED_ORIGINS.split(",")
+    if origin.strip() and origin.strip() != "*"
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-API-Key"],
 )
+
+
+@app.middleware("http")
+async def security_guard_and_headers(request: Request, call_next):
+    # Optional static API token guard when API_AUTH_TOKEN is configured
+    if settings.API_AUTH_TOKEN and request.url.path.startswith("/api"):
+        token = request.headers.get("X-API-Key") or request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+        if token != settings.API_AUTH_TOKEN:
+            return JSONResponse(status_code=401, content={"detail": "Unauthorized: invalid or missing API token"})
+
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    if request.url.path.startswith("/api"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 app.include_router(api_router)
 
