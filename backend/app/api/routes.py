@@ -1,9 +1,10 @@
+import hashlib
 import json
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple, Union
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_db
@@ -13,6 +14,7 @@ from app.models.alert import (
     AuditLog,
     ImportHistory,
     SecurityAlert,
+    TemporarySession,
     User,
     Workspace,
     WorkspaceInvitation,
@@ -145,45 +147,263 @@ def _check_member_role(
     return mem.role
 
 
+def _hash_session_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.strip().encode("utf-8")).hexdigest()
+
+
+def purge_expired_sessions(db: Session) -> int:
+    """
+    Removes expired TemporarySession records and deletes their isolated ephemeral
+    Workspaces (cascading to alerts, analyses, reviews, audit_logs, import_history).
+    """
+    now = datetime.now(timezone.utc)
+    expired = (
+        db.query(TemporarySession)
+        .filter(TemporarySession.expires_at < now)
+        .all()
+    )
+    if not expired:
+        return 0
+
+    ws_ids = [s.workspace_id for s in expired]
+    for ses in expired:
+        db.delete(ses)
+    db.flush()
+
+    ephemeral_workspaces = (
+        db.query(Workspace)
+        .filter(
+            Workspace.id.in_(ws_ids),
+            Workspace.workspace_code.like("SES-%"),
+        )
+        .all()
+    )
+    for ws in ephemeral_workspaces:
+        db.delete(ws)
+    db.commit()
+    return len(expired)
+
+
+def _authorize_workspace(
+    db: Session,
+    x_session_token: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+    user_email: Optional[str] = None,
+    allowed_roles: Tuple[str, ...] = ("OWNER", "ANALYST", "VIEWER"),
+) -> Tuple[Workspace, str, Optional[TemporarySession]]:
+    """
+    Unified Zero-Trust Workspace Authorization:
+    1. Primary (Temporary Session Architecture): Validates cryptographic X-Session-Token,
+       verifies expiration, and binds all data strictly to session.workspace_id.
+    2. Legacy unit-test mode (ALLOW_LEGACY_EMAIL_RBAC=True only): Allows legacy multi-member
+       workspace RBAC checks during unit tests; disabled by default in production/runtime so
+       arbitrary user_email strings can never spoof identities or impersonate members.
+    """
+    if x_session_token and x_session_token.strip():
+        token_hash = _hash_session_token(x_session_token)
+        ses = (
+            db.query(TemporarySession)
+            .filter(TemporarySession.token_hash == token_hash)
+            .first()
+        )
+        if not ses:
+            raise HTTPException(
+                status_code=401,
+                detail="Session Token ไม่ถูกต้องหรือถูกสิ้นสุด Session แล้ว (Invalid or revoked session token)",
+            )
+        now = datetime.now(timezone.utc)
+        exp = ses.expires_at if ses.expires_at.tzinfo else ses.expires_at.replace(tzinfo=timezone.utc)
+        if exp < now:
+            ws_to_drop = (
+                db.query(Workspace)
+                .filter(Workspace.id == ses.workspace_id, Workspace.workspace_code.like("SES-%"))
+                .first()
+            )
+            db.delete(ses)
+            if ws_to_drop:
+                db.delete(ws_to_drop)
+            db.commit()
+            raise HTTPException(
+                status_code=401,
+                detail="Session หมดอายุแล้ว กรุณาเริ่ม Session ใหม่ (Temporary session expired)",
+            )
+
+        ws = db.query(Workspace).filter(Workspace.id == ses.workspace_id).first()
+        if not ws:
+            raise HTTPException(status_code=401, detail="ไม่พบ Workspace ของ Session ปัจจุบัน")
+
+        if workspace_id and workspace_id.strip():
+            req_id = workspace_id.strip()
+            if req_id not in (ws.id, ws.workspace_code):
+                raise HTTPException(
+                    status_code=403,
+                    detail="ถูกปฏิเสธการเข้าถึง: Session Token นี้ไม่มีสิทธิ์เข้าถึง Workspace อื่น",
+                )
+
+        if ses.role not in allowed_roles:
+            raise HTTPException(
+                status_code=403,
+                detail=f"สิทธิ์ไม่เพียงพอสำหรับ Session นี้ ({ses.role})",
+            )
+
+        ses.last_seen_at = now
+        return ws, ses.role, ses
+
+    if not settings.ALLOW_LEGACY_EMAIL_RBAC:
+        raise HTTPException(
+            status_code=401,
+            detail="ต้องส่ง Header X-Session-Token ที่ถูกต้องเพื่อเข้าใช้งาน (ไม่อนุญาต Anonymous หรือการอ้างอีเมลโดยไม่มี Token)",
+        )
+
+    ws = _resolve_workspace(db, workspace_id)
+    role = _check_member_role(db, ws, user_email, allowed_roles=allowed_roles)
+    return ws, role, None
+
+
+@router.post("/session/start")
+def start_temporary_session(
+    seed_demo: Optional[bool] = Query(None, description="Optionally seed built-in demo alerts into this isolated session"),
+    db: Session = Depends(get_db),
+):
+    """
+    Temporary Session Step 1 & 2:
+    Issues a fresh, cryptographically random Session ID + Bearer X-Session-Token
+    isolated in its own ephemeral Workspace (No Login / No Registration required).
+    """
+    purge_expired_sessions(db)
+
+    session_id = f"ses-{uuid.uuid4().hex[:12]}"
+    raw_token = f"snt_ses_{secrets.token_urlsafe(32)}"
+    token_hash = _hash_session_token(raw_token)
+    ws_code = f"SES-{secrets.token_hex(4).upper()}"
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(minutes=settings.SESSION_TTL_MINUTES)
+
+    ws = Workspace(
+        id=str(uuid.uuid4()),
+        workspace_code=ws_code,
+        name=f"Temporary Session ({ws_code})",
+        description="ห้องวิเคราะห์เหตุการณ์ชั่วคราวแบบแยกสิทธิ์เฉพาะ Session (Temporary Session Isolation)",
+        owner_user_id=None,
+    )
+    db.add(ws)
+    db.flush()
+
+    ses = TemporarySession(
+        id=session_id,
+        token_hash=token_hash,
+        workspace_id=ws.id,
+        role="OWNER",
+        expires_at=expires_at,
+    )
+    db.add(ses)
+    db.commit()
+
+    should_seed = settings.AUTO_SEED_DEMO if seed_demo is None else bool(seed_demo)
+    seeded_count = 0
+    if should_seed:
+        all_records: List[Dict[str, Any]] = []
+        wazuh_path = settings.DATASETS_DIR / "sample_wazuh_alerts.json"
+        csv_path = settings.DATASETS_DIR / "sample_security_logs.csv"
+        if wazuh_path.exists():
+            all_records.extend(json.loads(wazuh_path.read_text(encoding="utf-8")))
+        if csv_path.exists():
+            all_records.extend(parse_csv_content(csv_path.read_bytes()))
+        if all_records:
+            res = process_batch_alerts(
+                db,
+                all_records,
+                workspace_id=ws.id,
+                source_type="Standard Dataset",
+                filename="sample_wazuh_alerts.json + sample_security_logs.csv",
+            )
+            seeded_count = res.get("ingested_count", 0)
+
+    return {
+        "status": "ACTIVE",
+        "session_id": session_id,
+        "session_token": raw_token,
+        "workspace_id": ws.id,
+        "workspace_code": ws.workspace_code,
+        "expires_at": expires_at.isoformat(),
+        "seeded_count": seeded_count,
+    }
+
+
+@router.get("/session/status")
+def get_temporary_session_status(
+    x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
+    db: Session = Depends(get_db),
+):
+    ws, role, ses = _authorize_workspace(
+        db,
+        x_session_token=x_session_token,
+        allowed_roles=("OWNER", "ANALYST", "VIEWER"),
+    )
+    return {
+        "status": "ACTIVE",
+        "session_id": ses.id if ses else ws.id,
+        "workspace_id": ws.id,
+        "workspace_code": ws.workspace_code,
+        "role": role,
+        "expires_at": ses.expires_at.isoformat() if ses else None,
+    }
+
+
+@router.post("/session/end")
+def end_temporary_session(
+    x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
+    db: Session = Depends(get_db),
+):
+    """
+    Temporary Session Step 4:
+    Explicitly wipes all 5 data tables for the caller's own session and revokes the session token.
+    Never affects other users' active sessions/workspaces.
+    """
+    return clear_temporary_alerts(
+        workspace_id=None,
+        user_email=None,
+        revoke_session=True,
+        x_session_token=x_session_token,
+        db=db,
+    )
+
+
 @router.post("/access/verify-email")
 def verify_passwordless_email(
     payload: PasswordlessAccessRequest,
     db: Session = Depends(get_db),
 ):
     """
-    Page 1: Access / Verify Email (Passwordless Authentication).
-    Verifies or creates a user identity by email and lists all workspaces they belong to.
+    Disabled for security: Unverified email assertions cannot prove email ownership
+    or grant access to another user's Workspace. Use POST /api/session/start instead.
     """
-    ensure_default_workspaces(db)
-    user = _get_or_create_user_by_email(db, payload.email, payload.display_name)
-    memberships = (
-        db.query(WorkspaceMember)
-        .filter(WorkspaceMember.user_id == user.id)
-        .all()
+    raise HTTPException(
+        status_code=403,
+        detail="ปิดใช้งานการยืนยันด้วยอีเมลที่ไม่มีระบบพิสูจน์ตัวตน — ระบบใช้ Temporary Session Token (/api/session/start) แทน",
     )
-    return {
-        "status": "VERIFIED",
-        "user": {
-            "id": user.id,
-            "email": user.email,
-            "display_name": user.display_name,
-        },
-        "workspaces_joined": len(memberships),
-    }
 
 
 @router.get("/users", response_model=List[UserSchema])
 def list_known_users(
     workspace_id: Optional[str] = Query(None, description="Workspace UUID or code"),
     user_email: Optional[str] = Query(None, description="Verified OWNER email required"),
+    x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: Session = Depends(get_db),
 ):
     """
     Returns members belonging to the authorized caller's Workspace only.
-    Requires explicit OWNER identity to prevent anonymous email enumeration.
+    Blocks anonymous and unauthenticated callers to prevent email enumeration.
     """
-    ws = _resolve_workspace(db, workspace_id)
-    _check_member_role(db, ws, user_email, allowed_roles=("OWNER",), require_identity=True)
+    ws, _, _ = _authorize_workspace(
+        db,
+        x_session_token=x_session_token,
+        workspace_id=workspace_id,
+        user_email=user_email,
+        allowed_roles=("OWNER",),
+    )
+    if not x_session_token and (not user_email or not user_email.strip()):
+        raise HTTPException(status_code=403, detail="ต้องระบุตัวตน OWNER เพื่อดูรายชื่อสมาชิก")
     member_user_ids = [
         m.user_id
         for m in db.query(WorkspaceMember).filter(WorkspaceMember.workspace_id == ws.id).all()
@@ -201,11 +421,44 @@ def list_known_users(
 @router.get("/workspaces", response_model=List[WorkspaceSchema])
 def list_workspaces(
     user_email: Optional[str] = Query(None, description="Current verified user email"),
+    x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: Session = Depends(get_db),
 ):
     """
-    Page 2: Workspace Management — Lists workspaces with owner, member count, role, and alert counts.
+    Lists only the caller's authorized Temporary Session Workspace (when X-Session-Token is used),
+    or membership-scoped workspaces in legacy unit-test mode.
     """
+    if x_session_token or not settings.ALLOW_LEGACY_EMAIL_RBAC:
+        ws, role, _ = _authorize_workspace(
+            db,
+            x_session_token=x_session_token,
+            user_email=user_email,
+            allowed_roles=("OWNER", "ANALYST", "VIEWER"),
+        )
+        total_cnt = db.query(SecurityAlert).filter(SecurityAlert.workspace_id == ws.id).count()
+        pending_cnt = (
+            db.query(SecurityAlert)
+            .filter(SecurityAlert.workspace_id == ws.id, SecurityAlert.status == "PENDING_REVIEW")
+            .count()
+        )
+        return [
+            {
+                "id": ws.id,
+                "workspace_code": ws.workspace_code,
+                "name": ws.name,
+                "description": ws.description or "",
+                "owner_email": "temporary-session@sentinelai.local",
+                "owner_name": "Temporary Session Operator",
+                "current_user_role": role,
+                "members_count": 1,
+                "pending_invites_count": 0,
+                "alerts_count": total_cnt,
+                "pending_count": pending_cnt,
+                "created_at": ws.created_at,
+                "updated_at": ws.updated_at,
+            }
+        ]
+
     ensure_default_workspaces(db)
     workspaces = db.query(Workspace).order_by(Workspace.created_at.asc()).all()
     clean_email = (user_email or DEFAULT_OWNER_EMAIL).strip().lower()
@@ -855,17 +1108,66 @@ def revoke_workspace_invitation(
     return {"status": "REVOKED", "invite_code": inv.invite_code}
 
 
+def _read_bounded_csv_upload(file: UploadFile) -> bytes:
+    """
+    Validates uploaded filename/content-type and reads up to MAX_UPLOAD_BYTES
+    to prevent oversized or non-CSV uploads from exhausting backend memory.
+    """
+    fname = (file.filename or "").strip()
+    if not fname.lower().endswith(".csv"):
+        raise HTTPException(
+            status_code=415,
+            detail="รองรับเฉพาะไฟล์นามสกุล .csv เท่านั้น (Unsupported file type)",
+        )
+    allowed_mimes = {
+        "",
+        "text/csv",
+        "application/csv",
+        "application/vnd.ms-excel",
+        "text/plain",
+        "application/octet-stream",
+    }
+    ctype = (file.content_type or "").split(";")[0].strip().lower()
+    if ctype not in allowed_mimes:
+        raise HTTPException(
+            status_code=415,
+            detail=f"ชนิดไฟล์ '{ctype}' ไม่ถูกต้อง กรุณาอัปโหลดไฟล์ CSV เท่านั้น",
+        )
+
+    max_bytes = settings.MAX_UPLOAD_BYTES
+    chunks: List[bytes] = []
+    total = 0
+    while True:
+        chunk = file.file.read(65536)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"ขนาดไฟล์เกินขีดจำกัดที่กำหนด ({max_bytes // (1024 * 1024)} MB)",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 @router.get("/import-history", response_model=List[ImportHistorySchema])
 def list_import_history(
     workspace_id: Optional[str] = Query(None, description="Workspace UUID or code"),
     user_email: Optional[str] = Query(None, description="Verified member email"),
+    x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: Session = Depends(get_db),
 ):
     """
-    Page 10: Lists Import History records filtered strictly by workspace_id.
+    Lists Import History records filtered strictly by authorized session/workspace_id.
     """
-    ws = _resolve_workspace(db, workspace_id)
-    _check_member_role(db, ws, user_email, allowed_roles=("OWNER", "ANALYST", "VIEWER"))
+    ws, _, _ = _authorize_workspace(
+        db,
+        x_session_token=x_session_token,
+        workspace_id=workspace_id,
+        user_email=user_email,
+        allowed_roles=("OWNER", "ANALYST", "VIEWER"),
+    )
     return (
         db.query(ImportHistory)
         .filter(ImportHistory.workspace_id == ws.id)
@@ -880,17 +1182,34 @@ def ingest_json_alerts(
     workspace_id: Optional[str] = Query(None, description="Workspace UUID or code"),
     filename: Optional[str] = Query("Manual JSON Payload", description="Source filename"),
     user_email: Optional[str] = Query(None, description="Verified member email (OWNER or ANALYST)"),
+    x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: Session = Depends(get_db),
 ):
     """
-    TC01, TC03, TC04: Ingest one or multiple JSON security alerts scoped to workspace_id.
-    Restricted to OWNER and ANALYST roles.
+    TC01, TC03, TC04: Ingest one or multiple JSON security alerts scoped to the authorized session/workspace.
+    Enforces payload size and record count limits.
     """
-    ws = _resolve_workspace(db, workspace_id)
-    _check_member_role(db, ws, user_email, allowed_roles=("OWNER", "ANALYST"))
+    ws, _, _ = _authorize_workspace(
+        db,
+        x_session_token=x_session_token,
+        workspace_id=workspace_id,
+        user_email=user_email,
+        allowed_roles=("OWNER", "ANALYST"),
+    )
     items = payload if isinstance(payload, list) else [payload]
     if not items:
         raise HTTPException(status_code=422, detail="Alert payload list cannot be empty.")
+    if len(items) > settings.MAX_INGEST_RECORDS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"จำนวนรายการเกินขีดจำกัดต่อครั้ง (สูงสุด {settings.MAX_INGEST_RECORDS} รายการ)",
+        )
+    raw_bytes = len(json.dumps(items, ensure_ascii=False).encode("utf-8"))
+    if raw_bytes > settings.MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"ขนาดข้อมูล JSON เกินขีดจำกัด ({settings.MAX_UPLOAD_BYTES // (1024 * 1024)} MB)",
+        )
 
     try:
         result = process_batch_alerts(
@@ -898,7 +1217,7 @@ def ingest_json_alerts(
             items,
             workspace_id=ws.id,
             source_type="JSON Upload",
-            filename=filename or "Manual JSON Payload",
+            filename=(filename or "Manual JSON Payload")[:200],
         )
         return result
     except AlertValidationError as exc:
@@ -910,26 +1229,37 @@ def ingest_csv_alerts(
     file: UploadFile = File(...),
     workspace_id: Optional[str] = Query(None, description="Workspace UUID or code"),
     user_email: Optional[str] = Query(None, description="Verified member email (OWNER or ANALYST)"),
+    x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: Session = Depends(get_db),
 ):
     """
-    TC02: Ingest security alerts from an uploaded CSV log file scoped to workspace_id.
-    Restricted to OWNER and ANALYST roles.
+    TC02: Ingest security alerts from an uploaded CSV log file scoped to the authorized session/workspace.
+    Enforces file extension (.csv), MIME validation, size limit, and max row limit.
     """
-    ws = _resolve_workspace(db, workspace_id)
-    _check_member_role(db, ws, user_email, allowed_roles=("OWNER", "ANALYST"))
-    content = file.file.read()
+    ws, _, _ = _authorize_workspace(
+        db,
+        x_session_token=x_session_token,
+        workspace_id=workspace_id,
+        user_email=user_email,
+        allowed_roles=("OWNER", "ANALYST"),
+    )
+    content = _read_bounded_csv_upload(file)
     if not content:
         raise HTTPException(status_code=422, detail="Uploaded CSV file is empty.")
 
     try:
         records = parse_csv_content(content)
+        if len(records) > settings.MAX_INGEST_RECORDS:
+            raise HTTPException(
+                status_code=422,
+                detail=f"จำนวนแถว CSV เกินขีดจำกัดต่อครั้ง (สูงสุด {settings.MAX_INGEST_RECORDS} รายการ)",
+            )
         result = process_batch_alerts(
             db,
             records,
             workspace_id=ws.id,
             source_type="CSV Upload",
-            filename=file.filename or "uploaded_logs.csv",
+            filename=(file.filename or "uploaded_logs.csv")[:200],
         )
         return result
     except AlertValidationError as exc:
@@ -940,13 +1270,19 @@ def ingest_csv_alerts(
 def seed_demo_datasets(
     workspace_id: Optional[str] = Query(None, description="Workspace UUID or code"),
     user_email: Optional[str] = Query(None, description="Verified member email (OWNER or ANALYST)"),
+    x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: Session = Depends(get_db),
 ):
     """
-    Loads the built-in Wazuh JSON and CSV security datasets from /datasets into the active Workspace.
+    Loads the built-in Wazuh JSON and CSV security datasets from /datasets into the active Session Workspace.
     """
-    ws = _resolve_workspace(db, workspace_id)
-    _check_member_role(db, ws, user_email, allowed_roles=("OWNER", "ANALYST"))
+    ws, _, _ = _authorize_workspace(
+        db,
+        x_session_token=x_session_token,
+        workspace_id=workspace_id,
+        user_email=user_email,
+        allowed_roles=("OWNER", "ANALYST"),
+    )
     all_records: List[Dict[str, Any]] = []
     wazuh_path = settings.DATASETS_DIR / "sample_wazuh_alerts.json"
     csv_path = settings.DATASETS_DIR / "sample_security_logs.csv"
@@ -972,58 +1308,65 @@ def seed_demo_datasets(
 def clear_temporary_alerts(
     workspace_id: Optional[str] = Query(None, description="Workspace UUID or code"),
     user_email: Optional[str] = Query(None, description="Verified member email (OWNER or ANALYST)"),
-    all_workspaces: bool = Query(False, description="When true, wipes temporary data across ALL workspaces"),
+    revoke_session: bool = Query(False, description="When true, also revokes the session token and ephemeral workspace"),
+    x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: Session = Depends(get_db),
 ):
     """
-    Ends the current temporary analysis session and wipes all temporary session data
-    (AuditLog, AnalystReviewRecord, AlertAnalysis, SecurityAlert, ImportHistory).
-    When all_workspaces=True, wipes every workspace so 0 temporary rows remain in PostgreSQL/SQLite.
+    Ends the current temporary analysis session and wipes ONLY the caller's own session/workspace
+    data across all 5 temporary tables (AuditLog, AnalystReviewRecord, AlertAnalysis, SecurityAlert,
+    ImportHistory) so another user's session is never affected.
     """
-    ws = _resolve_workspace(db, workspace_id)
-    _check_member_role(db, ws, user_email, allowed_roles=("OWNER", "ANALYST"))
+    ws, _, ses = _authorize_workspace(
+        db,
+        x_session_token=x_session_token,
+        workspace_id=workspace_id,
+        user_email=user_email,
+        allowed_roles=("OWNER", "ANALYST"),
+    )
 
-    if all_workspaces:
-        deleted_audit_cnt = db.query(AuditLog).delete(synchronize_session=False)
-        deleted_reviews_cnt = db.query(AnalystReviewRecord).delete(synchronize_session=False)
-        deleted_analyses_cnt = db.query(AlertAnalysis).delete(synchronize_session=False)
-        deleted_alerts_cnt = db.query(SecurityAlert).delete(synchronize_session=False)
-        deleted_imports_cnt = db.query(ImportHistory).delete(synchronize_session=False)
-    else:
-        deleted_audit_cnt = (
-            db.query(AuditLog)
-            .filter(AuditLog.workspace_id == ws.id)
-            .delete(synchronize_session=False)
-        )
-        deleted_reviews_cnt = (
-            db.query(AnalystReviewRecord)
-            .filter(AnalystReviewRecord.workspace_id == ws.id)
-            .delete(synchronize_session=False)
-        )
-        deleted_analyses_cnt = (
-            db.query(AlertAnalysis)
-            .filter(AlertAnalysis.workspace_id == ws.id)
-            .delete(synchronize_session=False)
-        )
-        deleted_alerts_cnt = (
-            db.query(SecurityAlert)
-            .filter(SecurityAlert.workspace_id == ws.id)
-            .delete(synchronize_session=False)
-        )
-        deleted_imports_cnt = (
-            db.query(ImportHistory)
-            .filter(ImportHistory.workspace_id == ws.id)
-            .delete(synchronize_session=False)
-        )
+    deleted_audit_cnt = (
+        db.query(AuditLog)
+        .filter(AuditLog.workspace_id == ws.id)
+        .delete(synchronize_session=False)
+    )
+    deleted_reviews_cnt = (
+        db.query(AnalystReviewRecord)
+        .filter(AnalystReviewRecord.workspace_id == ws.id)
+        .delete(synchronize_session=False)
+    )
+    deleted_analyses_cnt = (
+        db.query(AlertAnalysis)
+        .filter(AlertAnalysis.workspace_id == ws.id)
+        .delete(synchronize_session=False)
+    )
+    deleted_alerts_cnt = (
+        db.query(SecurityAlert)
+        .filter(SecurityAlert.workspace_id == ws.id)
+        .delete(synchronize_session=False)
+    )
+    deleted_imports_cnt = (
+        db.query(ImportHistory)
+        .filter(ImportHistory.workspace_id == ws.id)
+        .delete(synchronize_session=False)
+    )
+
+    if revoke_session and ses is not None:
+        db.delete(ses)
+        if ws.workspace_code.startswith("SES-"):
+            db.flush()
+            db.delete(ws)
+
     db.commit()
     return {
         "status": "CLEARED",
-        "scope": "ALL_WORKSPACES" if all_workspaces else ws.workspace_code,
+        "scope": ws.workspace_code,
         "deleted_count": deleted_alerts_cnt,
         "deleted_audit_logs": deleted_audit_cnt,
         "deleted_reviews": deleted_reviews_cnt,
         "deleted_analyses": deleted_analyses_cnt,
         "deleted_imports": deleted_imports_cnt,
+        "session_revoked": bool(revoke_session and ses is not None),
     }
 
 
@@ -1034,13 +1377,19 @@ def list_alerts(
     severity: Optional[str] = Query(None, description="Filter by CRITICAL, HIGH, MEDIUM, LOW"),
     status: Optional[str] = Query(None, description="Filter by PENDING_REVIEW, APPROVED, REJECTED, FALSE_POSITIVE, ESCALATED"),
     search: Optional[str] = Query(None, description="Search description, hostname, IP, or alert_code"),
+    x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: Session = Depends(get_db),
 ):
     """
-    Returns alerts for the specified Workspace prioritized by Risk Score (highest first), then timestamp.
+    Returns alerts for the authorized Session Workspace prioritized by Risk Score (highest first), then timestamp.
     """
-    ws = _resolve_workspace(db, workspace_id)
-    _check_member_role(db, ws, user_email, allowed_roles=("OWNER", "ANALYST", "VIEWER"))
+    ws, _, _ = _authorize_workspace(
+        db,
+        x_session_token=x_session_token,
+        workspace_id=workspace_id,
+        user_email=user_email,
+        allowed_roles=("OWNER", "ANALYST", "VIEWER"),
+    )
     query = (
         db.query(SecurityAlert)
         .outerjoin(AlertAnalysis)
@@ -1070,17 +1419,23 @@ def get_alert_detail(
     alert_id: int,
     workspace_id: Optional[str] = Query(None, description="Workspace UUID or code"),
     user_email: Optional[str] = Query(None, description="Verified member email"),
+    x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: Session = Depends(get_db),
 ):
-    alert = db.query(SecurityAlert).filter(SecurityAlert.id == alert_id).first()
+    ws, _, _ = _authorize_workspace(
+        db,
+        x_session_token=x_session_token,
+        workspace_id=workspace_id,
+        user_email=user_email,
+        allowed_roles=("OWNER", "ANALYST", "VIEWER"),
+    )
+    alert = (
+        db.query(SecurityAlert)
+        .filter(SecurityAlert.id == alert_id, SecurityAlert.workspace_id == ws.id)
+        .first()
+    )
     if not alert:
-        raise HTTPException(status_code=404, detail=f"Alert ID {alert_id} not found.")
-    ws = _resolve_workspace(db, alert.workspace_id)
-    _check_member_role(db, ws, user_email, allowed_roles=("OWNER", "ANALYST", "VIEWER"))
-    if workspace_id:
-        requested_ws = _resolve_workspace(db, workspace_id)
-        if alert.workspace_id != requested_ws.id:
-            raise HTTPException(status_code=404, detail=f"Alert ID {alert_id} not found in this workspace.")
+        raise HTTPException(status_code=404, detail=f"Alert ID {alert_id} not found in this session/workspace.")
     return alert
 
 
@@ -1089,18 +1444,26 @@ def submit_analyst_decision(
     alert_id: int,
     decision_req: AnalystDecisionRequest,
     user_email: Optional[str] = Query(None, description="Verified member email (OWNER or ANALYST)"),
+    x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: Session = Depends(get_db),
 ):
     """
     TC10 & TC11: Module 6 Human-in-the-loop approval/rejection workflow and immutable Audit Trail.
-    Restricted to OWNER and ANALYST roles.
+    Restricted to the authorized session/workspace (OWNER or ANALYST).
     """
-    alert = db.query(SecurityAlert).filter(SecurityAlert.id == alert_id).first()
+    ws, _, _ = _authorize_workspace(
+        db,
+        x_session_token=x_session_token,
+        user_email=user_email,
+        allowed_roles=("OWNER", "ANALYST"),
+    )
+    alert = (
+        db.query(SecurityAlert)
+        .filter(SecurityAlert.id == alert_id, SecurityAlert.workspace_id == ws.id)
+        .first()
+    )
     if not alert:
-        raise HTTPException(status_code=404, detail=f"Alert ID {alert_id} not found.")
-
-    ws = _resolve_workspace(db, alert.workspace_id)
-    _check_member_role(db, ws, user_email, allowed_roles=("OWNER", "ANALYST"))
+        raise HTTPException(status_code=404, detail=f"Alert ID {alert_id} not found in this session/workspace.")
 
     normalized_action = decision_req.action.replace("_ALERT", "")
     action_label_map = {
@@ -1286,11 +1649,12 @@ def delete_alert_evidence_image(
 def reanalyze_alert(
     alert_id: int,
     user_email: Optional[str] = Query(None, description="Verified member email (OWNER or ANALYST)"),
+    x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: Session = Depends(get_db),
 ):
     """
-    Re-runs the SentinelAI IOC, MITRE ATT&CK, Rule Engine, and AI Triage Analysis on an existing alert
-    and records a RE_ANALYSIS event in Audit Logs. Restricted to OWNER and ANALYST roles.
+    Re-runs the SentinelAI IOC, MITRE ATT&CK, Rule Engine, and AI Triage Analysis on an existing alert.
+    Scoped to the authorized session/workspace.
     """
     import time
     from app.services.normalizer import normalize_alert_payload
@@ -1299,12 +1663,19 @@ def reanalyze_alert(
     from app.rule_engine.evaluator import evaluate_alert_risk
     from app.ai_engine.analyzer import analyze_alert_with_ai
 
-    alert = db.query(SecurityAlert).filter(SecurityAlert.id == alert_id).first()
+    ws, _, _ = _authorize_workspace(
+        db,
+        x_session_token=x_session_token,
+        user_email=user_email,
+        allowed_roles=("OWNER", "ANALYST"),
+    )
+    alert = (
+        db.query(SecurityAlert)
+        .filter(SecurityAlert.id == alert_id, SecurityAlert.workspace_id == ws.id)
+        .first()
+    )
     if not alert:
-        raise HTTPException(status_code=404, detail=f"Alert ID {alert_id} not found.")
-
-    ws = _resolve_workspace(db, alert.workspace_id)
-    _check_member_role(db, ws, user_email, allowed_roles=("OWNER", "ANALYST"))
+        raise HTTPException(status_code=404, detail=f"Alert ID {alert_id} not found in this session/workspace.")
 
     start_ts = time.perf_counter()
     raw_payload = alert.raw_payload if isinstance(alert.raw_payload, dict) and alert.raw_payload else {
@@ -1358,23 +1729,28 @@ def generate_incident_report(
     alert_id: int,
     workspace_id: Optional[str] = Query(None, description="Workspace UUID or code"),
     user_email: Optional[str] = Query(None, description="Verified member email"),
+    x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: Session = Depends(get_db),
 ):
     """
     TC12: Generates a comprehensive Incident Triage Report with separated Raw Evidence,
     AI Analysis (5 Questions), IOC Enrichment, MITRE ATT&CK Mappings, and Analyst Audit Trail.
-    Enforces Workspace isolation and RBAC membership verification.
+    Enforces Session Token / Workspace isolation and RBAC membership verification.
     """
-    alert = db.query(SecurityAlert).filter(SecurityAlert.id == alert_id).first()
+    ws, _, _ = _authorize_workspace(
+        db,
+        x_session_token=x_session_token,
+        workspace_id=workspace_id,
+        user_email=user_email,
+        allowed_roles=("OWNER", "ANALYST", "VIEWER"),
+    )
+    alert = (
+        db.query(SecurityAlert)
+        .filter(SecurityAlert.id == alert_id, SecurityAlert.workspace_id == ws.id)
+        .first()
+    )
     if not alert or not alert.analysis:
         raise HTTPException(status_code=404, detail=f"Alert ID {alert_id} or its analysis not found.")
-
-    ws = _resolve_workspace(db, alert.workspace_id)
-    _check_member_role(db, ws, user_email, allowed_roles=("OWNER", "ANALYST", "VIEWER"))
-    if workspace_id:
-        requested_ws = _resolve_workspace(db, workspace_id)
-        if alert.workspace_id != requested_ws.id:
-            raise HTTPException(status_code=404, detail=f"Alert ID {alert_id} not found in this workspace.")
 
     an = alert.analysis
     mitre_lines = "\n".join(
@@ -1549,14 +1925,20 @@ def _compute_evaluation_metrics(alerts: List[SecurityAlert]) -> Dict[str, Any]:
 def get_dashboard_summary(
     workspace_id: Optional[str] = Query(None, description="Workspace UUID or code"),
     user_email: Optional[str] = Query(None, description="Verified member email"),
+    x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: Session = Depends(get_db),
 ):
     """
     TC09: Provides aggregated SOC statistics, Risk Distribution, MITRE ATT&CK tactic counts,
-    Incident Timeline, and Ground-Truth Evaluation Metrics scoped to workspace_id.
+    Incident Timeline, and Ground-Truth Evaluation Metrics scoped to the authorized session/workspace.
     """
-    ws = _resolve_workspace(db, workspace_id)
-    _check_member_role(db, ws, user_email, allowed_roles=("OWNER", "ANALYST", "VIEWER"))
+    ws, _, _ = _authorize_workspace(
+        db,
+        x_session_token=x_session_token,
+        workspace_id=workspace_id,
+        user_email=user_email,
+        allowed_roles=("OWNER", "ANALYST", "VIEWER"),
+    )
     alerts = (
         db.query(SecurityAlert)
         .filter(SecurityAlert.workspace_id == ws.id)
@@ -1634,10 +2016,16 @@ def get_dashboard_summary(
 def list_audit_logs(
     workspace_id: Optional[str] = Query(None, description="Workspace UUID or code"),
     user_email: Optional[str] = Query(None, description="Verified member email (OWNER or ANALYST)"),
+    x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
     db: Session = Depends(get_db),
 ):
-    ws = _resolve_workspace(db, workspace_id)
-    _check_member_role(db, ws, user_email, allowed_roles=("OWNER", "ANALYST"))
+    ws, _, _ = _authorize_workspace(
+        db,
+        x_session_token=x_session_token,
+        workspace_id=workspace_id,
+        user_email=user_email,
+        allowed_roles=("OWNER", "ANALYST"),
+    )
     return (
         db.query(AuditLog)
         .filter(AuditLog.workspace_id == ws.id)

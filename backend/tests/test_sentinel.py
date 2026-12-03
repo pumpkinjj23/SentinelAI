@@ -10,12 +10,14 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from app.api.routes import (
     accept_workspace_invitation,
+    clear_temporary_alerts,
     create_workspace,
     create_workspace_invitation,
-    clear_temporary_alerts,
+    end_temporary_session,
     generate_incident_report,
     get_alert_detail,
     get_dashboard_summary,
+    get_temporary_session_status,
     ingest_csv_alerts,
     ingest_json_alerts,
     list_alerts,
@@ -23,7 +25,9 @@ from app.api.routes import (
     list_known_users,
     list_workspace_members,
     list_workspaces,
+    purge_expired_sessions,
     seed_demo_datasets,
+    start_temporary_session,
     submit_analyst_decision,
     verify_passwordless_email,
 )
@@ -66,21 +70,58 @@ class InProcessFastAPIClient:
     """
     Executes FastAPI route handlers and Pydantic response validation in-process
     without requiring Windows loopback socketpair threads.
+    Automatically establishes a cryptographic Temporary Session Token per test
+    when legacy email mode is off unless raw=True is passed.
     """
+    def __init__(self):
+        self._default_token: Optional[str] = None
+        self._default_ws: Optional[str] = None
+
+    def reset_session(self):
+        self._default_token = None
+        self._default_ws = None
+
+    def _resolve_auth(
+        self,
+        db,
+        x_session_token: Optional[str],
+        user_email: Optional[str],
+        workspace_id: Optional[str],
+        raw: bool,
+    ):
+        from app.core.config import settings
+
+        if raw:
+            return x_session_token, workspace_id
+        if x_session_token is not None:
+            return x_session_token, workspace_id
+        if user_email is not None or settings.ALLOW_LEGACY_EMAIL_RBAC:
+            return None, workspace_id
+        if not self._default_token:
+            ses = start_temporary_session(seed_demo=False, db=db)
+            self._default_token = ses["session_token"]
+            self._default_ws = ses["workspace_id"]
+        target_ws = self._default_ws if (workspace_id in (None, "SNT-WS-001")) else workspace_id
+        return self._default_token, target_ws
+
     def delete(
         self,
         path: str,
         workspace_id: Optional[str] = None,
         user_email: Optional[str] = None,
-        all_workspaces: bool = False,
+        revoke_session: bool = False,
+        x_session_token: Optional[str] = None,
+        raw: bool = False,
     ) -> _Response:
         db = TestingSessionLocal()
         try:
+            tok, ws_id = self._resolve_auth(db, x_session_token, user_email, workspace_id, raw)
             if path == "/api/alerts/clear-temporary":
                 res = clear_temporary_alerts(
-                    workspace_id=workspace_id,
+                    workspace_id=ws_id,
                     user_email=user_email,
-                    all_workspaces=all_workspaces,
+                    revoke_session=revoke_session,
+                    x_session_token=tok,
                     db=db,
                 )
                 return _Response(200, res)
@@ -97,9 +138,21 @@ class InProcessFastAPIClient:
         files: Optional[Dict[str, Any]] = None,
         workspace_id: str = "SNT-WS-001",
         user_email: Optional[str] = None,
+        x_session_token: Optional[str] = None,
+        raw: bool = False,
+        seed_demo: Optional[bool] = False,
     ) -> _Response:
         db = TestingSessionLocal()
         try:
+            if path == "/api/session/start":
+                res = start_temporary_session(seed_demo=seed_demo, db=db)
+                return _Response(200, res)
+
+            if path == "/api/session/end":
+                tok, _ = self._resolve_auth(db, x_session_token, user_email, workspace_id, raw)
+                res = end_temporary_session(x_session_token=tok, db=db)
+                return _Response(200, res)
+
             if path == "/api/access/verify-email":
                 req = PasswordlessAccessRequest(**json)
                 res = verify_passwordless_email(payload=req, db=db)
@@ -123,27 +176,53 @@ class InProcessFastAPIClient:
                 res = accept_workspace_invitation(payload=req, db=db)
                 return _Response(200, res)
 
+            tok, ws_id = self._resolve_auth(db, x_session_token, user_email, workspace_id, raw)
+
             if path == "/api/alerts/ingest/json":
-                res = ingest_json_alerts(payload=json, workspace_id=workspace_id, filename="Manual JSON Payload", user_email=user_email, db=db)
+                res = ingest_json_alerts(
+                    payload=json,
+                    workspace_id=ws_id,
+                    filename="Manual JSON Payload",
+                    user_email=user_email,
+                    x_session_token=tok,
+                    db=db,
+                )
                 validated = IngestResponseSchema.model_validate(res)
                 return _Response(200, validated)
 
             if path == "/api/alerts/ingest/csv":
                 file_tuple = files["file"]
                 upload = UploadFile(filename=file_tuple[0], file=file_tuple[1])
-                res = ingest_csv_alerts(file=upload, workspace_id=workspace_id, user_email=user_email, db=db)
+                res = ingest_csv_alerts(
+                    file=upload,
+                    workspace_id=ws_id,
+                    user_email=user_email,
+                    x_session_token=tok,
+                    db=db,
+                )
                 validated = IngestResponseSchema.model_validate(res)
                 return _Response(200, validated)
 
             if path == "/api/alerts/seed-demo":
-                res = seed_demo_datasets(workspace_id=workspace_id, user_email=user_email, db=db)
+                res = seed_demo_datasets(
+                    workspace_id=ws_id,
+                    user_email=user_email,
+                    x_session_token=tok,
+                    db=db,
+                )
                 validated = IngestResponseSchema.model_validate(res)
                 return _Response(200, validated)
 
             if path.startswith("/api/alerts/") and path.endswith("/decision"):
                 alert_id = int(path.split("/")[3])
                 req = AnalystDecisionRequest(**json)
-                res = submit_analyst_decision(alert_id=alert_id, decision_req=req, user_email=user_email, db=db)
+                res = submit_analyst_decision(
+                    alert_id=alert_id,
+                    decision_req=req,
+                    user_email=user_email,
+                    x_session_token=tok,
+                    db=db,
+                )
                 validated = SecurityAlertSchema.model_validate(res)
                 return _Response(200, validated)
 
@@ -158,36 +237,67 @@ class InProcessFastAPIClient:
         path: str,
         workspace_id: str = "SNT-WS-001",
         user_email: Optional[str] = None,
+        x_session_token: Optional[str] = None,
+        raw: bool = False,
     ) -> _Response:
         db = TestingSessionLocal()
         try:
+            tok, ws_id = self._resolve_auth(db, x_session_token, user_email, workspace_id, raw)
+
+            if path == "/api/session/status":
+                res = get_temporary_session_status(x_session_token=tok, db=db)
+                return _Response(200, res)
+
             if path == "/api/workspaces":
-                res = list_workspaces(user_email=user_email, db=db)
+                res = list_workspaces(user_email=user_email, x_session_token=tok, db=db)
                 validated = [WorkspaceSchema.model_validate(w) for w in res]
                 return _Response(200, validated)
 
             if path.startswith("/api/workspaces/") and path.endswith("/members"):
-                ws_id = path.split("/")[3]
-                res = list_workspace_members(workspace_id=ws_id, user_email=user_email, db=db)
+                target_ws = path.split("/")[3]
+                res = list_workspace_members(workspace_id=target_ws, user_email=user_email, db=db)
                 validated = [WorkspaceMemberSchema.model_validate(m) for m in res]
                 return _Response(200, validated)
 
             if path == "/api/alerts":
-                res = list_alerts(workspace_id=workspace_id, user_email=user_email, severity=None, status=None, search=None, db=db)
+                res = list_alerts(
+                    workspace_id=ws_id,
+                    user_email=user_email,
+                    severity=None,
+                    status=None,
+                    search=None,
+                    x_session_token=tok,
+                    db=db,
+                )
                 validated = [SecurityAlertSchema.model_validate(a) for a in res]
                 return _Response(200, validated)
 
             if path == "/api/dashboard/summary":
-                res = get_dashboard_summary(workspace_id=workspace_id, user_email=user_email, db=db)
+                res = get_dashboard_summary(
+                    workspace_id=ws_id,
+                    user_email=user_email,
+                    x_session_token=tok,
+                    db=db,
+                )
                 return _Response(200, res)
 
             if path == "/api/audit-logs":
-                res = list_audit_logs(workspace_id=workspace_id, user_email=user_email, db=db)
+                res = list_audit_logs(
+                    workspace_id=ws_id,
+                    user_email=user_email,
+                    x_session_token=tok,
+                    db=db,
+                )
                 validated = [AuditLogSchema.model_validate(l) for l in res]
                 return _Response(200, validated)
 
             if path == "/api/users":
-                res = list_known_users(workspace_id=workspace_id, user_email=user_email, db=db)
+                res = list_known_users(
+                    workspace_id=ws_id,
+                    user_email=user_email,
+                    x_session_token=tok,
+                    db=db,
+                )
                 validated = [UserSchema.model_validate(u) for u in res]
                 return _Response(200, validated)
 
@@ -195,8 +305,9 @@ class InProcessFastAPIClient:
                 alert_id = int(path.split("/")[3])
                 res = generate_incident_report(
                     alert_id=alert_id,
-                    workspace_id=workspace_id,
+                    workspace_id=ws_id,
                     user_email=user_email,
+                    x_session_token=tok,
                     db=db,
                 )
                 return _Response(200, res)
@@ -205,8 +316,9 @@ class InProcessFastAPIClient:
                 alert_id = int(path.split("/")[3])
                 res = get_alert_detail(
                     alert_id=alert_id,
-                    workspace_id=workspace_id,
+                    workspace_id=ws_id,
                     user_email=user_email,
+                    x_session_token=tok,
                     db=db,
                 )
                 validated = SecurityAlertSchema.model_validate(res)
@@ -221,6 +333,7 @@ class InProcessFastAPIClient:
 
 @pytest.fixture(autouse=True)
 def setup_database():
+    client.reset_session()
     Base.metadata.drop_all(bind=test_engine)
     Base.metadata.create_all(bind=test_engine)
     yield
@@ -455,8 +568,12 @@ def test_tc12_generate_incident_report():
     assert "SentinelAI Security Incident Triage Report" in report["markdown"]
 
 
-def test_tc13_workspace_isolation_and_owner_member_invitation_rbac():
+def test_tc13_workspace_isolation_and_owner_member_invitation_rbac(monkeypatch):
     """TC13: ทดสอบการแยกข้อมูลตาม Workspace ID, การเชิญสมาชิกด้วย Single-Use Token และการจำกัดสิทธิ์ OWNER / ANALYST / VIEWER"""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "ALLOW_LEGACY_EMAIL_RBAC", True)
+    monkeypatch.setattr(settings, "STRICT_RBAC", False)
     # 1. สร้าง Workspace ใหม่ โดยมี owner_b@sentinelai.soc เป็นเจ้าของห้อง
     ws_b_resp = client.post(
         "/api/workspaces",
@@ -780,8 +897,8 @@ def test_tc16_llm_provider_adapters_and_fallback(monkeypatch):
     assert len(res_fb["recommendations"]) >= 3
 
 
-def test_tc17_security_idor_strict_rbac_and_all_workspace_wipe(monkeypatch):
-    """TC17: Verify IDOR protection on /alerts/{id} & /report, anonymous /users block, STRICT_RBAC fail-closed, and all_workspaces wipe"""
+def test_tc17_security_idor_strict_rbac_and_per_workspace_wipe(monkeypatch):
+    """TC17: Verify legacy IDOR protection, anonymous /users block, STRICT_RBAC fail-closed, and per-workspace End Session wipe"""
     from app.core.config import settings
     from app.models.alert import (
         SecurityAlert,
@@ -790,6 +907,9 @@ def test_tc17_security_idor_strict_rbac_and_all_workspace_wipe(monkeypatch):
         ImportHistory,
         AuditLog,
     )
+
+    monkeypatch.setattr(settings, "ALLOW_LEGACY_EMAIL_RBAC", True)
+    monkeypatch.setattr(settings, "STRICT_RBAC", False)
 
     # Create isolated second workspace owned by owner_b@sentinelai.soc
     ws_b = client.post(
@@ -820,36 +940,141 @@ def test_tc17_security_idor_strict_rbac_and_all_workspace_wipe(monkeypatch):
     # 1. Cross-workspace IDOR on /alerts/{id} and /report must fail (403 for outsider, 404 for wrong workspace_id)
     assert client.get(f"/api/alerts/{a1['id']}", workspace_id="SNT-WS-001", user_email="owner_b@sentinelai.soc").status_code == 403
     assert client.get(f"/api/alerts/{a1['id']}/report", workspace_id="SNT-WS-001", user_email="owner_b@sentinelai.soc").status_code == 403
-    assert client.get(f"/api/alerts/{b1['id']}", workspace_id="SNT-WS-001", user_email="owner@sentinelai.soc").status_code == 403
-    assert client.get(f"/api/alerts/{b1['id']}/report", workspace_id="SNT-WS-001", user_email="owner@sentinelai.soc").status_code == 403
+    assert client.get(f"/api/alerts/{b1['id']}", workspace_id="SNT-WS-001", user_email="owner@sentinelai.soc").status_code == 404
+    assert client.get(f"/api/alerts/{b1['id']}/report", workspace_id="SNT-WS-001", user_email="owner@sentinelai.soc").status_code == 404
 
     # 2. /api/users must block anonymous callers even when STRICT_RBAC=False
-    assert client.get("/api/users").status_code == 403
+    assert client.get("/api/users", raw=True).status_code == 403
     assert client.get("/api/users", workspace_id=ws_b, user_email="owner_b@sentinelai.soc").status_code == 200
 
     # 3. STRICT_RBAC=True must fail closed (403) when user_email is omitted
     monkeypatch.setattr(settings, "STRICT_RBAC", True)
-    assert client.get("/api/alerts", workspace_id="SNT-WS-001").status_code == 403
-    assert client.get("/api/audit-logs", workspace_id="SNT-WS-001").status_code == 403
-    assert client.delete("/api/alerts/clear-temporary", workspace_id="SNT-WS-001").status_code == 403
+    assert client.get("/api/alerts", workspace_id="SNT-WS-001", raw=True).status_code == 403
+    assert client.get("/api/audit-logs", workspace_id="SNT-WS-001", raw=True).status_code == 403
+    assert client.delete("/api/alerts/clear-temporary", workspace_id="SNT-WS-001", raw=True).status_code == 403
     assert client.get("/api/alerts", workspace_id="SNT-WS-001", user_email="owner@sentinelai.soc").status_code == 200
 
-    # 4. End Session with all_workspaces=True wipes BOTH SNT-WS-001 and ws_b completely
+    # 4. End Session wipes ONLY SNT-WS-001 without deleting ws_b
     wipe = client.delete(
         "/api/alerts/clear-temporary",
         workspace_id="SNT-WS-001",
         user_email="owner@sentinelai.soc",
-        all_workspaces=True,
     )
     assert wipe.status_code == 200
-    assert wipe.json()["deleted_count"] == 2
+    assert wipe.json()["deleted_count"] == 1
     db = TestingSessionLocal()
     try:
+        assert db.query(SecurityAlert).count() == 1
+    finally:
+        db.close()
+
+
+def test_tc18_temporary_session_token_isolation_expiration_and_upload_guards(monkeypatch):
+    """TC18: Full Temporary Session Architecture — disables email spoofing, enforces X-Session-Token isolation, per-session End Session wipe, TTL expiration, and upload limits"""
+    from datetime import datetime, timedelta, timezone
+    from app.core.config import settings
+    from app.models.alert import (
+        SecurityAlert,
+        AuditLog,
+        TemporarySession,
+    )
+
+    # 1. verify_passwordless_email() must NOT trust unverified emails (returns 403)
+    bad_email_resp = client.post(
+        "/api/access/verify-email",
+        json={"email": "owner@sentinelai.soc", "display_name": "Attacker"},
+        raw=True,
+    )
+    assert bad_email_resp.status_code == 403
+
+    # 2. Anonymous and unauthenticated ?user_email=... spoofing MUST be rejected (401)
+    assert client.get("/api/alerts", raw=True).status_code == 401
+    assert client.get("/api/alerts", user_email="owner@sentinelai.soc", raw=True).status_code == 401
+    assert client.get("/api/audit-logs", user_email="owner@sentinelai.soc", raw=True).status_code == 401
+    assert client.delete("/api/alerts/clear-temporary", user_email="owner@sentinelai.soc", raw=True).status_code == 401
+
+    # 3. Start two independent Temporary Sessions (Session A & Session B)
+    ses_a = client.post("/api/session/start", seed_demo=False, raw=True).json()
+    ses_b = client.post("/api/session/start", seed_demo=False, raw=True).json()
+    tok_a, ws_a = ses_a["session_token"], ses_a["workspace_id"]
+    tok_b, ws_b = ses_b["session_token"], ses_b["workspace_id"]
+    assert tok_a != tok_b and ws_a != ws_b
+
+    # Ingest distinct alerts into Session A and Session B
+    a_res = client.post(
+        "/api/alerts/ingest/json",
+        json={"id": "ses-a-1", "rule": {"id": "5712", "level": 12, "description": "Session A Brute Force"}, "agent": {"name": "host-a"}},
+        workspace_id=ws_a,
+        x_session_token=tok_a,
+        raw=True,
+    )
+    assert a_res.status_code == 200
+
+    b_res = client.post(
+        "/api/alerts/ingest/json",
+        json={"id": "ses-b-1", "rule": {"id": "87901", "level": 15, "description": "Session B Ransomware vssadmin"}, "agent": {"name": "host-b"}},
+        workspace_id=ws_b,
+        x_session_token=tok_b,
+        raw=True,
+    )
+    assert b_res.status_code == 200
+    b_id = b_res.json()["alerts"][0]["id"]
+
+    # Session A CANNOT view Session B workspace, alert detail, or report
+    assert client.get(f"/api/alerts/{b_id}", workspace_id=ws_a, x_session_token=tok_a, raw=True).status_code == 404
+    assert client.get(f"/api/alerts/{b_id}/report", workspace_id=ws_a, x_session_token=tok_a, raw=True).status_code == 404
+    assert client.get("/api/alerts", workspace_id=ws_b, x_session_token=tok_a, raw=True).status_code == 403
+
+    # 4. End Session on Session A wipes ONLY Session A; Session B stays 100% intact!
+    wipe_a = client.delete("/api/alerts/clear-temporary", workspace_id=ws_a, x_session_token=tok_a, raw=True)
+    assert wipe_a.status_code == 200
+    assert wipe_a.json()["deleted_count"] == 1
+    assert len(client.get("/api/alerts", workspace_id=ws_a, x_session_token=tok_a, raw=True).json()) == 0
+    assert len(client.get("/api/alerts", workspace_id=ws_b, x_session_token=tok_b, raw=True).json()) == 1
+
+    # Full session revoke endpoint (/api/session/end) invalidates token A cleanly
+    end_a = client.post("/api/session/end", x_session_token=tok_a, raw=True)
+    assert end_a.status_code == 200
+    assert client.get("/api/session/status", x_session_token=tok_a, raw=True).status_code == 401
+
+    # 5. Upload Validation: Reject invalid file extension (.exe) and oversized CSV (> MAX_UPLOAD_BYTES)
+    bad_ext = client.post(
+        "/api/alerts/ingest/csv",
+        files={"file": ("malware.exe", io.BytesIO(b"MZ..."), "text/csv")},
+        workspace_id=ws_b,
+        x_session_token=tok_b,
+        raw=True,
+    )
+    assert bad_ext.status_code == 415
+
+    monkeypatch.setattr(settings, "MAX_UPLOAD_BYTES", 64)
+    too_big = client.post(
+        "/api/alerts/ingest/csv",
+        files={"file": ("big.csv", io.BytesIO(b"a" * 200), "text/csv")},
+        workspace_id=ws_b,
+        x_session_token=tok_b,
+        raw=True,
+    )
+    assert too_big.status_code == 413
+
+    # 6. Session Expiration: Expired session returns 401 and auto-purges Session B data from DB
+    db = TestingSessionLocal()
+    try:
+        ses_b_row = db.query(TemporarySession).filter(TemporarySession.workspace_id == ws_b).first()
+        assert ses_b_row is not None
+        ses_b_row.expires_at = datetime.now(timezone.utc) - timedelta(minutes=5)
+        db.commit()
+    finally:
+        db.close()
+
+    assert client.get("/api/alerts", workspace_id=ws_b, x_session_token=tok_b, raw=True).status_code == 401
+
+    db = TestingSessionLocal()
+    try:
+        purge_expired_sessions(db)
         assert db.query(SecurityAlert).count() == 0
-        assert db.query(AlertAnalysis).count() == 0
-        assert db.query(AnalystReviewRecord).count() == 0
-        assert db.query(ImportHistory).count() == 0
         assert db.query(AuditLog).count() == 0
+        assert db.query(TemporarySession).count() == 0
     finally:
         db.close()
 

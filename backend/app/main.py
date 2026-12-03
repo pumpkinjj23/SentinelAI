@@ -71,8 +71,14 @@ def seed_initial_data_if_empty():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
-    if settings.AUTO_SEED_DEMO:
-        seed_initial_data_if_empty()
+    # Purge any expired ephemeral sessions on startup instead of pre-seeding shared workspaces
+    from app.api.routes import purge_expired_sessions
+
+    db = SessionLocal()
+    try:
+        purge_expired_sessions(db)
+    finally:
+        db.close()
     yield
 
 
@@ -97,7 +103,7 @@ app.add_middleware(
     allow_origins=allowed_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "X-API-Key"],
+    allow_headers=["Content-Type", "Authorization", "X-API-Key", "X-Session-Token"],
 )
 
 

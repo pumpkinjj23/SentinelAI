@@ -19,6 +19,7 @@ import {
 } from './types';
 import {
   clearTemporaryAlerts,
+  ensureBackendSession,
   fetchAlerts,
   fetchAuditLogs,
   fetchDashboardSummary,
@@ -157,19 +158,22 @@ export function App() {
 
   const loadData = useCallback(async () => {
     try {
+      // Ensure this browser tab has an isolated cryptographic Temporary Session Token
+      const sessionInfo = await ensureBackendSession();
       const wsList = await fetchWorkspaces(currentUser.email);
       setWorkspaces(wsList);
 
       const targetWs =
+        (sessionInfo?.workspace_id && wsList.find((w) => w.id === sessionInfo.workspace_id)) ||
         wsList.find((w) => w.id === activeWorkspaceId || w.workspace_code === activeWorkspaceId) ||
         wsList.find((w) => w.current_user_role !== 'NOT_MEMBER') ||
         wsList[0];
 
-      const wsIdToUse = targetWs ? targetWs.id : 'ws-default-001';
-      if (targetWs && targetWs.id !== activeWorkspaceId) {
-        setActiveWorkspaceId(targetWs.id);
+      const wsIdToUse = sessionInfo?.workspace_id || (targetWs ? targetWs.id : 'ws-default-001');
+      if (wsIdToUse !== activeWorkspaceId) {
+        setActiveWorkspaceId(wsIdToUse);
         try {
-          sessionStorage.setItem('sentinelai_workspace_id', targetWs.id);
+          sessionStorage.setItem('sentinelai_workspace_id', wsIdToUse);
         } catch {
           // ignore
         }
@@ -252,7 +256,8 @@ export function App() {
 
   const handleEndSession = async () => {
     try {
-      const res = await clearTemporaryAlerts(activeWorkspace?.id, currentUser.email, true);
+      // Wipe ONLY this session's isolated data across the 5 temporary tables (never touch other sessions)
+      const res = await clearTemporaryAlerts(activeWorkspace?.id, currentUser.email);
       try {
         localStorage.removeItem('sentinelai_saved_reports');
         localStorage.removeItem('sentinelai_workspace_id');
@@ -263,7 +268,7 @@ export function App() {
       await loadData();
       setSelectedAlert(null);
       setLatestNotification(
-        `สิ้นสุด Session เรียบร้อย — ลบข้อมูล Alert ชั่วคราว ${res.deleted_count} รายการ และ Session Audit Log ${res.deleted_audit_logs ?? 0} รายการแล้ว (รายงานที่คุณดาวน์โหลดไว้ยังคงอยู่)`
+        `สิ้นสุด Session ปัจจุบันเรียบร้อย — ลบข้อมูล Alert ชั่วคราว ${res.deleted_count} รายการ และ Session Audit Log ${res.deleted_audit_logs ?? 0} รายการแล้ว (ไม่กระทบ Session อื่น และรายงานที่คุณดาวน์โหลดไว้ยังคงอยู่)`
       );
       setActivePage('dashboard');
     } catch (err) {

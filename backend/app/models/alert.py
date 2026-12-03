@@ -83,6 +83,35 @@ class Workspace(Base):
         back_populates="workspace",
         cascade="all, delete-orphan",
     )
+    sessions = relationship(
+        "TemporarySession",
+        back_populates="workspace",
+        cascade="all, delete-orphan",
+    )
+
+
+class TemporarySession(Base):
+    """
+    Ephemeral cryptographic session binding (No Login / No Registration).
+    Stores only the SHA-256 hash of the X-Session-Token and isolates all
+    alerts, reviews, analyses, audit logs, and imports to a single Workspace.
+    """
+    __tablename__ = "temporary_sessions"
+
+    id = Column(String(64), primary_key=True, default=new_uuid_str, index=True)
+    token_hash = Column(String(128), unique=True, index=True, nullable=False)
+    workspace_id = Column(
+        String(64),
+        ForeignKey("workspaces.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    role = Column(String(32), default="OWNER", nullable=False)
+    expires_at = Column(DateTime(timezone=True), index=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    last_seen_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+    workspace = relationship("Workspace", back_populates="sessions")
 
 
 class WorkspaceMember(Base):

@@ -21528,16 +21528,19 @@ function App() {
     }, [darkMode]);
     const loadData = (0, react_1.useCallback)(async () => {
         try {
+            // Ensure this browser tab has an isolated cryptographic Temporary Session Token
+            const sessionInfo = await (0, api_1.ensureBackendSession)();
             const wsList = await (0, api_1.fetchWorkspaces)(currentUser.email);
             setWorkspaces(wsList);
-            const targetWs = wsList.find((w) => w.id === activeWorkspaceId || w.workspace_code === activeWorkspaceId) ||
+            const targetWs = (sessionInfo?.workspace_id && wsList.find((w) => w.id === sessionInfo.workspace_id)) ||
+                wsList.find((w) => w.id === activeWorkspaceId || w.workspace_code === activeWorkspaceId) ||
                 wsList.find((w) => w.current_user_role !== 'NOT_MEMBER') ||
                 wsList[0];
-            const wsIdToUse = targetWs ? targetWs.id : 'ws-default-001';
-            if (targetWs && targetWs.id !== activeWorkspaceId) {
-                setActiveWorkspaceId(targetWs.id);
+            const wsIdToUse = sessionInfo?.workspace_id || (targetWs ? targetWs.id : 'ws-default-001');
+            if (wsIdToUse !== activeWorkspaceId) {
+                setActiveWorkspaceId(wsIdToUse);
                 try {
-                    sessionStorage.setItem('sentinelai_workspace_id', targetWs.id);
+                    sessionStorage.setItem('sentinelai_workspace_id', wsIdToUse);
                 }
                 catch {
                     // ignore
@@ -21610,7 +21613,8 @@ function App() {
     };
     const handleEndSession = async () => {
         try {
-            const res = await (0, api_1.clearTemporaryAlerts)(activeWorkspace?.id, currentUser.email, true);
+            // Wipe ONLY this session's isolated data across the 5 temporary tables (never touch other sessions)
+            const res = await (0, api_1.clearTemporaryAlerts)(activeWorkspace?.id, currentUser.email);
             try {
                 localStorage.removeItem('sentinelai_saved_reports');
                 localStorage.removeItem('sentinelai_workspace_id');
@@ -21621,7 +21625,7 @@ function App() {
             }
             await loadData();
             setSelectedAlert(null);
-            setLatestNotification(`สิ้นสุด Session เรียบร้อย — ลบข้อมูล Alert ชั่วคราว ${res.deleted_count} รายการ และ Session Audit Log ${res.deleted_audit_logs ?? 0} รายการแล้ว (รายงานที่คุณดาวน์โหลดไว้ยังคงอยู่)`);
+            setLatestNotification(`สิ้นสุด Session ปัจจุบันเรียบร้อย — ลบข้อมูล Alert ชั่วคราว ${res.deleted_count} รายการ และ Session Audit Log ${res.deleted_audit_logs ?? 0} รายการแล้ว (ไม่กระทบ Session อื่น และรายงานที่คุณดาวน์โหลดไว้ยังคงอยู่)`);
             setActivePage('dashboard');
         }
         catch (err) {
@@ -26262,6 +26266,10 @@ exports.Sidebar = Sidebar;
 defineMod("./services/api", function(module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.getStoredSessionToken = getStoredSessionToken;
+exports.getStoredSessionWorkspaceId = getStoredSessionWorkspaceId;
+exports.clearStoredSessionState = clearStoredSessionState;
+exports.ensureBackendSession = ensureBackendSession;
 exports.verifyPasswordlessEmail = verifyPasswordlessEmail;
 exports.fetchKnownUsers = fetchKnownUsers;
 exports.fetchWorkspaces = fetchWorkspaces;
@@ -26290,6 +26298,110 @@ exports.seedDemoDatasets = seedDemoDatasets;
 exports.fetchAuditLogs = fetchAuditLogs;
 const browserFallbackEngine_1 = require("./browserFallbackEngine");
 const API_BASE = '/api';
+const SESSION_TOKEN_KEY = 'sentinelai_session_token';
+const SESSION_WORKSPACE_KEY = 'sentinelai_session_workspace_id';
+const SESSION_CLEARED_KEY = 'sentinelai_session_cleared';
+let activeStartPromise = null;
+function getStoredSessionToken() {
+    try {
+        return typeof window !== 'undefined' ? window.sessionStorage.getItem(SESSION_TOKEN_KEY) : null;
+    }
+    catch {
+        return null;
+    }
+}
+function getStoredSessionWorkspaceId() {
+    try {
+        return typeof window !== 'undefined' ? window.sessionStorage.getItem(SESSION_WORKSPACE_KEY) : null;
+    }
+    catch {
+        return null;
+    }
+}
+function clearStoredSessionState(markCleared = false) {
+    try {
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+            if (markCleared) {
+                window.sessionStorage.setItem(SESSION_CLEARED_KEY, '1');
+            }
+            else {
+                window.sessionStorage.removeItem(SESSION_TOKEN_KEY);
+                window.sessionStorage.removeItem(SESSION_WORKSPACE_KEY);
+            }
+        }
+    }
+    catch {
+        // ignore
+    }
+}
+/**
+ * Ensures this browser tab holds a backend-issued cryptographic X-Session-Token.
+ * If the Backend is unreachable (e.g. GitHub Pages static mode), returns null so
+ * callers cleanly fall back to browserFallbackEngine (sessionStorage).
+ */
+async function ensureBackendSession(forceNew = false) {
+    const existingToken = getStoredSessionToken();
+    const existingWs = getStoredSessionWorkspaceId();
+    if (!forceNew && existingToken && existingWs) {
+        return { token: existingToken, workspace_id: existingWs };
+    }
+    if (activeStartPromise)
+        return activeStartPromise;
+    activeStartPromise = (async () => {
+        try {
+            let wasCleared = false;
+            try {
+                wasCleared =
+                    typeof window !== 'undefined' &&
+                        window.sessionStorage.getItem(SESSION_CLEARED_KEY) === '1';
+            }
+            catch {
+                wasCleared = false;
+            }
+            const res = await fetch(`${API_BASE}/session/start?seed_demo=${wasCleared ? 'false' : 'true'}`, { method: 'POST' });
+            if (!res.ok)
+                return null;
+            const data = await res.json();
+            if (data?.session_token && data?.workspace_id) {
+                try {
+                    window.sessionStorage.setItem(SESSION_TOKEN_KEY, data.session_token);
+                    window.sessionStorage.setItem(SESSION_WORKSPACE_KEY, data.workspace_id);
+                }
+                catch {
+                    // ignore
+                }
+                return { token: data.session_token, workspace_id: data.workspace_id };
+            }
+            return null;
+        }
+        catch {
+            return null;
+        }
+        finally {
+            activeStartPromise = null;
+        }
+    })();
+    return activeStartPromise;
+}
+async function apiFetch(input, init = {}) {
+    let session = await ensureBackendSession();
+    const buildHeaders = (tok) => {
+        const hdrs = new Headers(init.headers || {});
+        if (tok)
+            hdrs.set('X-Session-Token', tok);
+        return hdrs;
+    };
+    let res = await fetch(input, { ...init, headers: buildHeaders(session?.token ?? null) });
+    if (res.status === 401) {
+        // Token missing/expired/revoked (e.g. backend restart): obtain a clean session once and retry
+        clearStoredSessionState(false);
+        session = await ensureBackendSession(true);
+        if (session?.token) {
+            res = await fetch(input, { ...init, headers: buildHeaders(session.token) });
+        }
+    }
+    return res;
+}
 async function verifyPasswordlessEmail(payload) {
     const res = await fetch(`${API_BASE}/access/verify-email`, {
         method: 'POST',
@@ -26311,7 +26423,7 @@ async function fetchKnownUsers() {
 async function fetchWorkspaces(userEmail) {
     try {
         const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-        const res = await fetch(`${API_BASE}/workspaces${qs}`);
+        const res = await apiFetch(`${API_BASE}/workspaces${qs}`);
         if (!res.ok)
             throw new Error('Failed to load workspaces');
         return await res.json();
@@ -26436,11 +26548,12 @@ async function fetchImportHistory(workspaceId, userEmail) {
 async function fetchDashboardSummary(workspaceId, userEmail) {
     try {
         const qs = new URLSearchParams();
-        if (workspaceId)
-            qs.set('workspace_id', workspaceId);
+        const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
+        if (scopedWs)
+            qs.set('workspace_id', scopedWs);
         if (userEmail)
             qs.set('user_email', userEmail);
-        const res = await fetch(`${API_BASE}/dashboard/summary${qs.toString() ? `?${qs.toString()}` : ''}`);
+        const res = await apiFetch(`${API_BASE}/dashboard/summary${qs.toString() ? `?${qs.toString()}` : ''}`);
         if (!res.ok)
             throw new Error('Failed to load dashboard summary');
         return await res.json();
@@ -26449,32 +26562,34 @@ async function fetchDashboardSummary(workspaceId, userEmail) {
         return (0, browserFallbackEngine_1.buildLocalDashboardSummary)((0, browserFallbackEngine_1.loadLocalAlerts)());
     }
 }
-async function clearTemporaryAlerts(workspaceId, userEmail, allWorkspaces = true) {
+async function clearTemporaryAlerts(workspaceId, userEmail) {
     try {
         const qs = new URLSearchParams();
-        if (workspaceId)
-            qs.set('workspace_id', workspaceId);
+        const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
+        if (scopedWs)
+            qs.set('workspace_id', scopedWs);
         if (userEmail)
             qs.set('user_email', userEmail);
-        if (allWorkspaces)
-            qs.set('all_workspaces', 'true');
         const queryStr = qs.toString() ? `?${qs.toString()}` : '';
-        const res = await fetch(`${API_BASE}/alerts/clear-temporary${queryStr}`, {
+        const res = await apiFetch(`${API_BASE}/alerts/clear-temporary${queryStr}`, {
             method: 'DELETE',
         });
         if (!res.ok)
             throw new Error('ไม่สามารถล้างข้อมูลชั่วคราวได้');
+        clearStoredSessionState(true);
         return await res.json();
     }
     catch {
+        clearStoredSessionState(true);
         return (0, browserFallbackEngine_1.localClearTemporary)();
     }
 }
 async function fetchAlerts(params) {
     try {
         const qs = new URLSearchParams();
-        if (params?.workspace_id)
-            qs.set('workspace_id', params.workspace_id);
+        const scopedWs = getStoredSessionWorkspaceId() || params?.workspace_id;
+        if (scopedWs)
+            qs.set('workspace_id', scopedWs);
         if (params?.user_email)
             qs.set('user_email', params.user_email);
         if (params?.severity && params.severity !== 'ALL')
@@ -26484,7 +26599,7 @@ async function fetchAlerts(params) {
         if (params?.search)
             qs.set('search', params.search);
         const url = `${API_BASE}/alerts${qs.toString() ? `?${qs.toString()}` : ''}`;
-        const res = await fetch(url);
+        const res = await apiFetch(url);
         if (!res.ok)
             throw new Error('Failed to fetch alerts');
         return await res.json();
@@ -26510,7 +26625,7 @@ async function fetchAlerts(params) {
 async function submitAnalystDecision(alertId, payload, userEmail) {
     try {
         const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-        const res = await fetch(`${API_BASE}/alerts/${alertId}/decision${qs}`, {
+        const res = await apiFetch(`${API_BASE}/alerts/${alertId}/decision${qs}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
@@ -26560,7 +26675,7 @@ async function deleteAlertEvidenceImage(alertId, imageId, userEmail) {
 async function reanalyzeAlert(alertId, userEmail) {
     try {
         const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-        const res = await fetch(`${API_BASE}/alerts/${alertId}/reanalyze${qs}`, {
+        const res = await apiFetch(`${API_BASE}/alerts/${alertId}/reanalyze${qs}`, {
             method: 'POST',
         });
         if (!res.ok) {
@@ -26578,7 +26693,7 @@ async function reanalyzeAlert(alertId, userEmail) {
     }
 }
 async function fetchIncidentReport(alertId) {
-    const res = await fetch(`${API_BASE}/alerts/${alertId}/report`);
+    const res = await apiFetch(`${API_BASE}/alerts/${alertId}/report`);
     if (!res.ok)
         throw new Error('Failed to generate incident report');
     return res.json();
@@ -26586,13 +26701,14 @@ async function fetchIncidentReport(alertId) {
 async function ingestJsonAlerts(payload, workspaceId, filename, userEmail) {
     try {
         const qs = new URLSearchParams();
-        if (workspaceId)
-            qs.set('workspace_id', workspaceId);
+        const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
+        if (scopedWs)
+            qs.set('workspace_id', scopedWs);
         if (filename)
             qs.set('filename', filename);
         if (userEmail)
             qs.set('user_email', userEmail);
-        const res = await fetch(`${API_BASE}/alerts/ingest/json${qs.toString() ? `?${qs.toString()}` : ''}`, {
+        const res = await apiFetch(`${API_BASE}/alerts/ingest/json${qs.toString() ? `?${qs.toString()}` : ''}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
@@ -26601,9 +26717,18 @@ async function ingestJsonAlerts(payload, workspaceId, filename, userEmail) {
             const err = await res.json().catch(() => ({}));
             throw new Error(err.detail || 'Failed to ingest JSON alert');
         }
+        try {
+            window.sessionStorage.removeItem(SESSION_CLEARED_KEY);
+        }
+        catch {
+            // ignore
+        }
         return await res.json();
     }
-    catch {
+    catch (err) {
+        if (err instanceof Error && (err.message.includes('เกินขีดจำกัด') || err.message.includes('cannot be empty'))) {
+            throw err;
+        }
         const items = Array.isArray(payload)
             ? payload
             : [payload];
@@ -26613,13 +26738,14 @@ async function ingestJsonAlerts(payload, workspaceId, filename, userEmail) {
 async function ingestCsvAlerts(file, workspaceId, userEmail) {
     try {
         const qs = new URLSearchParams();
-        if (workspaceId)
-            qs.set('workspace_id', workspaceId);
+        const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
+        if (scopedWs)
+            qs.set('workspace_id', scopedWs);
         if (userEmail)
             qs.set('user_email', userEmail);
         const formData = new FormData();
         formData.append('file', file);
-        const res = await fetch(`${API_BASE}/alerts/ingest/csv${qs.toString() ? `?${qs.toString()}` : ''}`, {
+        const res = await apiFetch(`${API_BASE}/alerts/ingest/csv${qs.toString() ? `?${qs.toString()}` : ''}`, {
             method: 'POST',
             body: formData,
         });
@@ -26627,9 +26753,18 @@ async function ingestCsvAlerts(file, workspaceId, userEmail) {
             const err = await res.json().catch(() => ({}));
             throw new Error(err.detail || 'Failed to ingest CSV file');
         }
+        try {
+            window.sessionStorage.removeItem(SESSION_CLEARED_KEY);
+        }
+        catch {
+            // ignore
+        }
         return await res.json();
     }
-    catch {
+    catch (err) {
+        if (err instanceof Error && (err.message.includes('เกินขีดจำกัด') || err.message.includes('รองรับเฉพาะไฟล์'))) {
+            throw err;
+        }
         const text = await file.text();
         const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
         if (lines.length < 2)
@@ -26650,14 +26785,21 @@ async function ingestCsvAlerts(file, workspaceId, userEmail) {
 async function seedDemoDatasets(workspaceId, userEmail) {
     try {
         const qs = new URLSearchParams();
-        if (workspaceId)
-            qs.set('workspace_id', workspaceId);
+        const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
+        if (scopedWs)
+            qs.set('workspace_id', scopedWs);
         if (userEmail)
             qs.set('user_email', userEmail);
-        const res = await fetch(`${API_BASE}/alerts/seed-demo${qs.toString() ? `?${qs.toString()}` : ''}`, { method: 'POST' });
+        const res = await apiFetch(`${API_BASE}/alerts/seed-demo${qs.toString() ? `?${qs.toString()}` : ''}`, { method: 'POST' });
         if (!res.ok) {
             const err = await res.json().catch(() => ({}));
             throw new Error(err.detail || 'Failed to seed demo datasets');
+        }
+        try {
+            window.sessionStorage.removeItem(SESSION_CLEARED_KEY);
+        }
+        catch {
+            // ignore
         }
         return await res.json();
     }
@@ -26668,11 +26810,12 @@ async function seedDemoDatasets(workspaceId, userEmail) {
 async function fetchAuditLogs(workspaceId, userEmail) {
     try {
         const qs = new URLSearchParams();
-        if (workspaceId)
-            qs.set('workspace_id', workspaceId);
+        const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
+        if (scopedWs)
+            qs.set('workspace_id', scopedWs);
         if (userEmail)
             qs.set('user_email', userEmail);
-        const res = await fetch(`${API_BASE}/audit-logs${qs.toString() ? `?${qs.toString()}` : ''}`);
+        const res = await apiFetch(`${API_BASE}/audit-logs${qs.toString() ? `?${qs.toString()}` : ''}`);
         if (!res.ok)
             throw new Error('Failed to load audit logs');
         return await res.json();

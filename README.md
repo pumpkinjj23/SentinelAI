@@ -56,9 +56,9 @@
 | **Frontend Build / Deployment** | **TypeScript (`tsc`) + Custom Node ESM Bundler (`dev-server.mjs`) + Nginx** | รัน Dev Server พอร์ต `3000` (Proxy `/api` → `8080`), ใช้ `nginx.conf` Proxy ใน Docker และสร้าง Bundle พร้อม Cache-Busting + `browserFallbackEngine.ts` (`sessionStorage`) สำหรับ **GitHub Pages** |
 | **Backend API Framework** | **Python 3 + FastAPI + Uvicorn** | ให้บริการ RESTful API (พร้อม IDOR Guard, `STRICT_RBAC`, Token Auth, Restricted CORS และ Security Headers) และ Swagger Docs (`/docs`) |
 | **ORM & Data Validation** | **SQLAlchemy 2.0 + Pydantic v2** | จัดการโครงสร้างฐานข้อมูลและตรวจสอบความถูกต้องของข้อมูล (Schema Validation) |
-| **Database & Storage** | **SQLite (`sentinelai.db`, `secure_delete=ON`) / PostgreSQL 16** | จัดเก็บข้อมูลระหว่าง Session และลบข้อมูลชั่วคราวครบ 5 ตารางทุก Workspace (`all_workspaces=true`) เหลือ `0` แถวเมื่อกด End Session |
+| **Database & Storage** | **SQLite (`sentinelai.db`, `secure_delete=ON`) / PostgreSQL 16** | เก็บตารางข้อมูลรวมถึง `temporary_sessions` (เก็บเฉพาะ `SHA-256` ของ Token) และลบข้อมูลชั่วคราวครบ 5 ตารางเฉพาะ Session ปัจจุบันเมื่อกด End Session หรือหมดอายุ |
 | **AI & Threat Analysis** | **Deterministic Rule Engine + Hybrid AI Engine + MITRE Mapper** | คำนวณ Risk Score (`0–100`) รองรับ Wazuh Rule Level `0–16`, สกัด IOC, จับคู่ MITRE ATT&CK และสรุปผลวิเคราะห์ภาษาไทยพร้อม `evidence_citations` (รองรับปลั๊กอินเสริม Gemini / OpenAI / Ollama) |
-| **Automated Testing** | **Pytest (`TC01`–`TC17`, 17/17 Passed)** | ทดสอบครบวงจร: Ingest, Deduplication, Risk Score, MITRE Mapping, Ground Truth (`Precision/Recall/F1`), End Session Wipe (`TC15`), LLM Adapter/Fallback (`TC16`) และ Security IDOR/RBAC (`TC17`) |
+| **Automated Testing** | **Pytest (`TC01`–`TC18`, 18/18 Passed)** | ทดสอบครบวงจร: Ingest, Deduplication, Risk Score, MITRE Mapping, Ground Truth (`Precision/Recall/F1`), Wipe (`TC15`), LLM Adapter (`TC16`), IDOR/RBAC (`TC17`) และ Temporary Session Token + Upload Limits (`TC18`) |
 
 ---
 
@@ -157,13 +157,13 @@ d:\fightikeeee\
 │   │   ├── __init__.py                        # ตัวจัดการ Pure-Python Loader รองรับ Windows App Control Policy
 │   │   ├── main.py                            # จุดเริ่มต้นของ FastAPI, Restrictive CORS, Security Headers, API Token Guard และ Optional Demo Seed
 │   │   ├── core\
-│   │   │   ├── config.py                      # ตั้งค่าตัวแปรแวดล้อม (DATABASE_URL, STRICT_RBAC, ALLOWED_ORIGINS, AUTO_SEED_DEMO, AI_PROVIDER, IOC_MODE)
+│   │   │   ├── config.py                      # ตั้งค่าตัวแปรแวดล้อม (DATABASE_URL, STRICT_RBAC, SESSION_TTL_MINUTES, MAX_UPLOAD_BYTES, ALLOWED_ORIGINS, AUTO_SEED_DEMO)
 │   │   │   └── database.py                    # การเชื่อมต่อฐานข้อมูล SQLAlchemy + SQLite PRAGMA secure_delete=ON และ foreign_keys=ON
 │   │   ├── models\
-│   │   │   ├── alert.py                       # โมเดลฐานข้อมูล (SecurityAlert, AlertAnalysis, AnalystReviewRecord, AuditLog, ImportHistory)
+│   │   │   ├── alert.py                       # โมเดลฐานข้อมูล (TemporarySession, SecurityAlert, AlertAnalysis, AnalystReviewRecord, AuditLog, ImportHistory)
 │   │   │   └── schemas.py                     # Pydantic Schemas สำหรับตรวจสอบ Request / Response ของทุก Endpoint
 │   │   ├── api\
-│   │   │   └── routes.py                      # รวม API Endpoints ทั้งหมด (พร้อม IDOR Guard, STRICT_RBAC และ Clear All Workspaces Session Wipe)
+│   │   │   └── routes.py                      # รวม API Endpoints (/session/start, /session/end, Ingest Size/MIME Guard, Per-Session Isolation และ Clear Temporary)
 │   │   ├── ai_engine\
 │   │   │   └── analyzer.py                    # Module 3: Built-in Deterministic Evidence AI Engine + อะแดปเตอร์ Gemini / OpenAI / Ollama พร้อม Fallback
 │   │   ├── rule_engine\
@@ -175,7 +175,7 @@ d:\fightikeeee\
 │   │       ├── ioc_enrichment.py              # Module 2: สกัดและตรวจสอบ IP, Domain, File Hash กับฐานข้อมูล Threat Intel
 │   │       └── triage_pipeline.py             # ตัวประสานงาน Pipeline ทั้งหมด (Normalization -> IOC -> MITRE -> Risk Scoring -> AI Analysis)
 │   └── tests\
-│       └── test_sentinel.py                   # ชุดทดสอบอัตโนมัติ 17 ข้อ (TC01–TC17: Ingest, Scoring, Ground Truth, Wipe, LLM Adapters, IDOR/STRICT_RBAC)
+│       └── test_sentinel.py                   # ชุดทดสอบอัตโนมัติ 18 ข้อ (TC01–TC18: Ingest, Scoring, Ground Truth, LLM Adapters, IDOR/RBAC, Temporary Session Token & TTL)
 │
 └── frontend\                                  # ระบบหน้าบ้าน (React 18 + TypeScript + Tailwind CSS)
     ├── Dockerfile                             # Dockerfile สำหรับสร้างอิมเมจ Frontend (Node Build + Nginx Proxy)
@@ -213,23 +213,23 @@ d:\fightikeeee\
 ## 5.1 ความปลอดภัยของข้อมูลและข้อจำกัดที่ทราบ (Data Handling & Known Limitations)
 
 **สิ่งที่ระบบทำเพื่อป้องกันข้อมูลตกค้างและความปลอดภัย (ตรวจสอบแล้วจากโค้ดจริง):**
-- **End Session ลบข้อมูลครบ 5 ตาราง** ใน [routes.py](file:///d:/fightikeeee/backend/app/api/routes.py) (`DELETE /api/alerts/clear-temporary?all_workspaces=true`): ล้างทั้ง `audit_logs`, `analyst_reviews`, `alert_analyses`, `security_alerts` และ `import_history` ครบทุก Workspace ในธุรกรรมเดียว — ยืนยันด้วย `TC15` และ `TC17` ว่าเหลือ `0` แถวทุกตาราง
-- **ป้องกัน IDOR & Fail-Closed RBAC:** Endpoint `/api/alerts/{id}` และ `/api/alerts/{id}/report` ตรวจสิทธิ์สมาชิกและขอบเขต `workspace_id`, `/api/users` บล็อกผู้เรียกที่ไม่ระบุตัวตน (`403`), รองรับโหมด **`STRICT_RBAC=true`** (เปิดเป็นค่าเริ่มต้นใน [docker-compose.yml](file:///d:/fightikeeee/docker-compose.yml)) + **`API_AUTH_TOKEN`**, และจำกัด CORS Origin ชัดเจนใน [main.py](file:///d:/fightikeeee/backend/app/main.py) (ไม่ใช้ `allow_origins=["*"]`)
-- **Docker Proxy สำหรับ PostgreSQL จริง:** [frontend/nginx.conf](file:///d:/fightikeeee/frontend/nginx.conf) ทำหน้าที่ Proxy `/api/` ไปยัง FastAPI + PostgreSQL 16 (ผูกพอร์ต PostgreSQL เฉพาะ `127.0.0.1:5432` และปิด `AUTO_SEED_DEMO=false` ใน Docker)
-- **SQLite `PRAGMA secure_delete=ON`** ใน [database.py](file:///d:/fightikeeee/backend/app/core/database.py): เขียนทับแถวที่ถูกลบด้วยค่าศูนย์บนดิสก์ ลดโอกาสกู้คืนข้อมูลจากไฟล์ `sentinelai.db`
-- **โหมด GitHub Pages (ไม่มี Backend) ใช้ `sessionStorage`** แทน `localStorage` ใน [browserFallbackEngine.ts](file:///d:/fightikeeee/frontend/src/services/browserFallbackEngine.ts): ข้อมูลจะถูกลบอัตโนมัติเมื่อปิดแท็บ/หน้าต่าง และลบทันทีเมื่อกด End Session (คีย์ `localStorage` จากเวอร์ชันเก่าจะถูกล้างทิ้งอัตโนมัติ)
+- **Cryptographic Temporary Session Isolation (No Login / No Registration):** เมื่อเปิดเว็บ Frontend ([api.ts](file:///d:/fightikeeee/frontend/src/services/api.ts)) เรียก `POST /api/session/start` อัตโนมัติเพื่อสร้าง Session ID + `X-Session-Token` แบบสุ่ม (`secrets.token_urlsafe(32)`, เก็บเฉพาะ `SHA-256` ในตาราง `temporary_sessions`) ผูกขาดกับ Workspace ชั่วคราวของ Session นั้นเท่านั้น พร้อมระบบหมดอายุอัตโนมัติตาม `SESSION_TTL_MINUTES`
+- **ปิดการปลอมตัวด้วยอีเมล & Anonymous OWNER:** ปิดใช้งาน `POST /api/access/verify-email` (`403 Forbidden`), ปฏิเสธการอ้าง `user_email` ลอยๆ หรือ Anonymous (`401 Unauthorized` โดยค่าเริ่มต้น `ALLOW_LEGACY_EMAIL_RBAC=false`, `STRICT_RBAC=true`)
+- **End Session ลบเฉพาะ Session ปัจจุบันครบ 5 ตาราง:** `DELETE /api/alerts/clear-temporary` และ `POST /api/session/end` ใน [routes.py](file:///d:/fightikeeee/backend/app/api/routes.py) ลบทั้ง `audit_logs`, `analyst_reviews`, `alert_analyses`, `security_alerts` และ `import_history` ของ Session นั้นเท่านั้น **ไม่ลบข้อมูลของ Session/Workspace อื่น** — ยืนยันด้วย `TC15`, `TC17`, `TC18`
+- **จำกัดขนาดไฟล์ & ชนิดไฟล์อัปโหลด + CORS Guard:** ตรวจนามสกุล `.csv`/MIME และจำกัดขนาดอัปโหลด `MAX_UPLOAD_BYTES=5MB` / `MAX_INGEST_RECORDS=500`, จำกัด CORS Origin ชัดเจนใน [main.py](file:///d:/fightikeeee/backend/app/main.py) และทำความสะอาด [.env.example](file:///d:/fightikeeee/.env.example) ให้ตรงกับ [config.py](file:///d:/fightikeeee/backend/app/core/config.py)
+- **Docker Proxy & Storage Security:** [frontend/nginx.conf](file:///d:/fightikeeee/frontend/nginx.conf) ทำหน้าที่ Proxy `/api/` ไปยัง FastAPI + PostgreSQL 16 (ผูกพอร์ตเฉพาะ `127.0.0.1:5432`), SQLite เปิด `PRAGMA secure_delete=ON` ใน [database.py](file:///d:/fightikeeee/backend/app/core/database.py), และโหมดไม่มี Backend ใช้ `sessionStorage` ใน [browserFallbackEngine.ts](file:///d:/fightikeeee/frontend/src/services/browserFallbackEngine.ts)
 
 **ข้อจำกัดที่ทราบ (สำหรับการนำไปใช้ระดับ Production เต็มรูปแบบ):**
 | ประเด็น | รายละเอียด | แนวทางแก้ไขสำหรับ Production |
 | :--- | :--- | :--- |
-| **ไม่มี Login / Passwordless Model** | แนวคิดของโครงงานออกแบบให้ไม่ต้อง Login จึงรับค่า `user_email` / ชื่อผู้ตรวจสอบโดยไม่มีรหัสผ่านหรือ OAuth (เว้นแต่ตั้ง `API_AUTH_TOKEN` เพิ่ม) | เชื่อมต่อ SSO / OAuth2 / OIDC + JWT จริง และผูกชื่อผู้ตรวจสอบจาก Token |
+| **ไม่มี Login / Anonymous Session Model** | ผู้ใช้เริ่มต้นได้รับ Session Token อัตโนมัติโดยไม่ต้องล็อกอิน จึงไม่เหมาะสำหรับองค์กรที่ต้องการแยกตัวตนรายบุคคลแบบ Non-repudiation (ช่องชื่อผู้ตรวจสอบยังพิมพ์เอง) | เชื่อมต่อ SSO / OAuth2 / OIDC + JWT จริง และผูกชื่อผู้ตรวจสอบจากบัญชี |
 | **Audit Log ถูกลบเมื่อ End Session** | เป็นไปตามข้อกำหนด Temporary Session แต่ในองค์กรจริงมักต้องเก็บ Audit Trail ไว้ตรวจสอบย้อนหลัง | เพิ่มโหมด Retention Policy แยก (Append-Only / WORM) |
 | **PostgreSQL Dead Tuples** | เมื่อใช้ PostgreSQL แถวที่ลบยังอยู่ในหน้าข้อมูลจนกว่าจะ `VACUUM` | ตั้ง `autovacuum` และเข้ารหัสดิสก์ (Encryption at Rest) |
 
 ---
 
 ## 6. ผลการทดสอบอัตโนมัติและเอกสารประกอบโครงการ (Test Results & Documentation)
-- **Automated Test Suite (`pytest`):** ผ่านครบ **`17 / 17` Test Cases (`TC01`–`TC17`)** *(รวมทดสอบ Security IDOR Guard, `STRICT_RBAC` และ Complete Wipe `TC17`)*
+- **Automated Test Suite (`pytest`):** ผ่านครบ **`18 / 18` Test Cases (`TC01`–`TC18`)** *(รวมทดสอบ Temporary Session Token, Session Isolation, Per-Session End Session, TTL Expiration และ Upload Guards ใน `TC18`)*
 - **Ground Truth Evaluation ([ground_truth_eval.json](file:///d:/fightikeeee/datasets/ground_truth_eval.json), `N = 12`):**
   - **Precision:** `100.0%` (`TP = 10, FP = 0`) | **Recall:** `100.0%` (`TN = 2, FN = 0`) | **F1-Score:** `100.0%`
   - **Severity Exact Match:** `91.7%` (11/12) | **MITRE Mapping Accuracy:** `100.0%` (12/12)
@@ -248,7 +248,7 @@ d:\fightikeeee\
 
 ### วิธีที่ 2: รันบนเครื่องแบบ Local (FastAPI พอร์ต 8080 + Frontend Dev Server พอร์ต 3000)
 
-1. **รันชุดทดสอบอัตโนมัติ (17 Test Cases) และเปิดเซิร์ฟเวอร์ Backend:**
+1. **รันชุดทดสอบอัตโนมัติ (18 Test Cases) และเปิดเซิร์ฟเวอร์ Backend:**
    ```powershell
    cd d:\fightikeeee\backend
    python -m pytest -q

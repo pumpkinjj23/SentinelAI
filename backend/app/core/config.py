@@ -25,28 +25,19 @@ class Settings(BaseSettings):
     ABUSEIPDB_API_KEY: str = os.getenv("ABUSEIPDB_API_KEY", "")
     VIRUSTOTAL_API_KEY: str = os.getenv("VIRUSTOTAL_API_KEY", "")
 
-    # Security, CORS, & Access Control Settings
-    # Set STRICT_RBAC=true (default in Docker/Production) to reject requests lacking a valid member identity
-    STRICT_RBAC: bool = os.getenv("STRICT_RBAC", "false").lower() in ("1", "true", "yes")
+    # Temporary Session & Zero-Trust Access Control Settings (No Login / No Registration)
+    STRICT_RBAC: bool = os.getenv("STRICT_RBAC", "true").lower() in ("1", "true", "yes")
+    # Legacy email-only RBAC mode must stay False in production; only enabled in unit tests covering legacy multi-member rooms
+    ALLOW_LEGACY_EMAIL_RBAC: bool = os.getenv("ALLOW_LEGACY_EMAIL_RBAC", "false").lower() in ("1", "true", "yes")
     API_AUTH_TOKEN: str = os.getenv("API_AUTH_TOKEN", "")
+    SESSION_TTL_MINUTES: int = int(os.getenv("SESSION_TTL_MINUTES", "480"))
+    MAX_UPLOAD_BYTES: int = int(os.getenv("MAX_UPLOAD_BYTES", str(5 * 1024 * 1024)))
+    MAX_INGEST_RECORDS: int = int(os.getenv("MAX_INGEST_RECORDS", "500"))
     ALLOWED_ORIGINS: str = os.getenv(
         "ALLOWED_ORIGINS",
         "http://localhost:3000,http://127.0.0.1:3000,http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000",
     )
     AUTO_SEED_DEMO: bool = os.getenv("AUTO_SEED_DEMO", "true").lower() in ("1", "true", "yes")
-
-    # 2FA & Security Encryption Settings (Optional enterprise mode)
-    # 32-byte URL-safe base64 Fernet key for encrypting per-user TOTP secrets at rest
-    TOTP_ENCRYPTION_KEY: str = os.getenv(
-        "TOTP_ENCRYPTION_KEY",
-        "U2VudGluZWxBSV8yRkFfRmVybmV0X0tleV8yMDI2X1NPQ19TZWMy",
-    )
-    BOOTSTRAP_USERNAME: str = os.getenv("BOOTSTRAP_USERNAME", "admin")
-    BOOTSTRAP_PASSWORD: str = os.getenv("BOOTSTRAP_PASSWORD", "Admin@2026")
-    SESSION_COOKIE_NAME: str = "sentinelai_session"
-    SESSION_MAX_AGE_SECONDS: int = 86400  # 24 hours
-    MAX_FAILED_AUTH_ATTEMPTS: int = 5
-    LOCKOUT_DURATION_SECONDS: int = 300  # 5 minutes
 
     # Datasets path
     DATASETS_DIR: Path = Path(__file__).resolve().parent.parent.parent.parent / "datasets"
