@@ -245,33 +245,113 @@ const KNOWN_IOC_INTEL: Record<string, { rep: 'MALICIOUS' | 'SUSPICIOUS'; score: 
   },
 };
 
-function buildAlertFromPayload(raw: Record<string, unknown>, idNum: number): SecurityAlert {
+function isPrivateOrLoopbackIp(ip: string): boolean {
+  if (!ip) return false;
+  if (
+    ip.startsWith('10.') ||
+    ip.startsWith('192.168.') ||
+    ip.startsWith('127.') ||
+    ip === '::1' ||
+    ip.toLowerCase() === 'localhost'
+  ) {
+    return true;
+  }
+  if (ip.startsWith('172.')) {
+    const second = Number(ip.split('.')[1]);
+    return Number.isFinite(second) && second >= 16 && second <= 31;
+  }
+  return false;
+}
+
+function buildAlertFromPayload(rawInput: Record<string, unknown>, idNum: number): SecurityAlert {
+  const outerId = rawInput._id ? String(rawInput._id) : undefined;
+  const raw =
+    rawInput._source && typeof rawInput._source === 'object' && !rawInput.rule && !rawInput.agent
+      ? { ...(rawInput._source as Record<string, unknown>) }
+      : rawInput;
+
   const ruleObj = (raw.rule as Record<string, unknown>) || {};
   const agentObj = (raw.agent as Record<string, unknown>) || {};
   const dataObj = (raw.data as Record<string, unknown>) || {};
+  const winObj = (dataObj.win as Record<string, unknown>) || {};
+  const winSystem = (winObj.system as Record<string, unknown>) || {};
+  const winEventdata = (winObj.eventdata as Record<string, unknown>) || {};
+  const scaObj = (dataObj.sca as Record<string, unknown>) || {};
+  const scaCheck = (scaObj.check as Record<string, unknown>) || {};
 
   const description = String(
-    ruleObj.description || raw.description || raw.message || 'Security Event Detected'
+    ruleObj.description || scaCheck.title || raw.description || raw.message || raw.title || 'Security Event Detected'
   ).trim();
-  const ruleId = String(ruleObj.id || raw.rule_id || '1001');
-  const rawLevel = Number(ruleObj.level ?? raw.rule_level ?? 8);
-  const ruleLevel = Math.max(0, Math.min(16, Number.isFinite(rawLevel) ? rawLevel : 8));
-  const hostname = String(agentObj.name || raw.hostname || dataObj.hostname || 'soc-host-01');
-  const srcIp = String(dataObj.srcip || dataObj.src_ip || raw.src_ip || agentObj.ip || '10.20.1.10');
-  const dstIp = String(dataObj.dstip || dataObj.dst_ip || raw.dst_ip || agentObj.ip || '10.20.1.15');
-  const username = String(dataObj.srcuser || raw.username || 'root');
-  const processName = String(dataObj.process || raw.process_name || 'system');
-  const commandLine = String(dataObj.command_line || dataObj.url || raw.command_line || '');
-  const domain = String(dataObj.domain || raw.domain || '');
-  const fileHash = String(dataObj.file_hash || raw.file_hash || '');
-  const rawLog = String(raw.full_log || raw.raw_log || description);
+  const ruleId = String(ruleObj.id || raw.rule_id || 'N/A');
+  const parsedLevel = Number(ruleObj.level ?? raw.rule_level);
+  const ruleLevel = Number.isFinite(parsedLevel) ? Math.max(0, Math.min(16, parsedLevel)) : 0;
+
+  const hostname = String(
+    winSystem.computer || raw.hostname || dataObj.hostname || agentObj.name || 'unknown-host'
+  ).trim();
+
+  // Never copy agent.ip (e.g. 127.0.0.1) into src_ip/dst_ip: agent.ip identifies the Wazuh agent transport only.
+  const srcIpRaw = dataObj.srcip || dataObj.src_ip || winEventdata.ipAddress || raw.src_ip || raw.srcip;
+  const dstIpRaw = dataObj.dstip || dataObj.dst_ip || raw.dst_ip || raw.dstip;
+  const srcIp = srcIpRaw ? String(srcIpRaw).trim() : undefined;
+  const dstIp = dstIpRaw ? String(dstIpRaw).trim() : undefined;
+
+  const usernameRaw =
+    dataObj.srcuser ||
+    dataObj.dstuser ||
+    winEventdata.targetUserName ||
+    winEventdata.subjectUserName ||
+    raw.username ||
+    raw.user;
+  const username = usernameRaw ? String(usernameRaw).trim() : undefined;
+
+  const processRaw = dataObj.process || winEventdata.image || raw.process_name || raw.process;
+  const processName = processRaw ? String(processRaw).trim() : undefined;
+
+  const commandLineRaw = dataObj.command_line || winEventdata.commandLine || dataObj.url || raw.command_line;
+  const commandLine = commandLineRaw ? String(commandLineRaw).trim() : undefined;
+
+  const domain = dataObj.domain || raw.domain ? String(dataObj.domain || raw.domain).trim() : undefined;
+  const fileHash = dataObj.file_hash || raw.file_hash ? String(dataObj.file_hash || raw.file_hash).trim() : undefined;
+  const eventId = winSystem.eventID ? String(winSystem.eventID).trim() : undefined;
+  const protocol = String(dataObj.protocol || raw.protocol || winSystem.channel || (srcIp || dstIp ? 'TCP' : 'Host Log'));
+
+  let rawLog = raw.full_log || raw.raw_log ? String(raw.full_log || raw.raw_log) : '';
+  if (!rawLog && Object.keys(winSystem).length > 0) {
+    const winParts = [
+      winSystem.computer ? `Computer=${winSystem.computer}` : '',
+      winSystem.eventID ? `EventID=${winSystem.eventID}` : '',
+      winSystem.channel ? `Channel=${winSystem.channel}` : '',
+      winSystem.severityValue ? `Severity=${winSystem.severityValue}` : '',
+      winEventdata.param1 || winEventdata.serviceName
+        ? `Service=${winEventdata.param1 || winEventdata.serviceName}`
+        : '',
+      winEventdata.param2 ? `PreviousStart=${winEventdata.param2}` : '',
+      winEventdata.param3 ? `NewStart=${winEventdata.param3}` : '',
+    ].filter(Boolean);
+    rawLog = winParts.length > 0 ? `${description} (${winParts.join(', ')})` : description;
+  } else if (!rawLog && Object.keys(scaObj).length > 0) {
+    const scaParts = [
+      scaObj.policy ? `Policy=${scaObj.policy}` : '',
+      scaCheck.title ? `Check=${scaCheck.title}` : '',
+      scaCheck.result ? `Result=${scaCheck.result}` : '',
+    ].filter(Boolean);
+    rawLog = scaParts.length > 0 ? `${description} (${scaParts.join(', ')})` : description;
+  }
+  if (!rawLog) {
+    rawLog = description;
+  }
+
   const source = String(raw.source || 'Wazuh');
-  const externalId = String(raw.id || raw.alert_id || `EVT-${idNum}`);
-  const ts = String(raw.timestamp || new Date().toISOString());
+  const externalId = String(raw.id || raw.alert_id || outerId || `EVT-${idNum}`);
+  const ts = String(raw.timestamp || raw['@timestamp'] || new Date().toISOString());
 
-  const combined = `${description} ${commandLine} ${rawLog}`.toLowerCase();
+  const combined = `${description} ${commandLine || ''} ${rawLog}`.toLowerCase();
+  const ruleGroups = Array.isArray(ruleObj.groups)
+    ? ruleObj.groups.map((g) => String(g).toLowerCase())
+    : [];
 
-  // IOC Enrichment
+  // IOC Enrichment (only from real network/host indicators, never fabricated from agent.ip)
   const iocs: IOCIndicator[] = [];
   for (const candidate of [srcIp, dstIp, domain, fileHash]) {
     if (!candidate) continue;
@@ -289,21 +369,46 @@ function buildAlertFromPayload(raw: Record<string, unknown>, idNum: number): Sec
     }
   }
   if (iocs.length === 0 && srcIp) {
+    const internal = isPrivateOrLoopbackIp(srcIp);
     iocs.push({
       indicator_type: 'ip',
       value: srcIp,
-      reputation: srcIp.startsWith('10.') || srcIp.startsWith('192.168.') ? 'INTERNAL' : 'SUSPICIOUS',
-      confidence_score: srcIp.startsWith('10.') ? 10 : 65,
+      reputation: internal ? 'INTERNAL' : 'SUSPICIOUS',
+      confidence_score: internal ? 10 : 65,
       source: 'Internal Asset & Heuristic Feed',
       tags: ['network-telemetry'],
       details: `Observed network traffic originating from ${srcIp}.`,
     });
   }
 
-  // MITRE Mapping
+  // MITRE Mapping (only from explicit Wazuh rule.mitre STIX tags or verified behavioral indicators)
   const mitre: MitreTechnique[] = [];
+  const addedMitre = new Set<string>();
+  const mitreObj = (ruleObj.mitre as Record<string, unknown>) || {};
+  const explicitIdsRaw = Array.isArray(mitreObj.id)
+    ? mitreObj.id
+    : typeof mitreObj.id === 'string'
+      ? [mitreObj.id]
+      : [];
+  for (const rawTid of explicitIdsRaw) {
+    const tid = String(rawTid).trim().toUpperCase();
+    const kb = MITRE_KB[tid];
+    if (kb && !addedMitre.has(tid)) {
+      addedMitre.add(tid);
+      mitre.push({
+        technique_id: tid,
+        name: kb.name,
+        tactic: kb.tactic,
+        confidence: 'HIGH',
+        evidence: `Wazuh Rule #${ruleId} explicitly tagged ${tid} (${kb.name}).`,
+        url: kb.url,
+      });
+    }
+  }
   for (const [tid, kb] of Object.entries(MITRE_KB)) {
+    if (addedMitre.has(tid)) continue;
     if (kb.kw.some((k) => combined.includes(k))) {
+      addedMitre.add(tid);
       mitre.push({
         technique_id: tid,
         name: kb.name,
@@ -316,18 +421,22 @@ function buildAlertFromPayload(raw: Record<string, unknown>, idNum: number): Sec
   }
   if (mitre.length === 0) {
     mitre.push({
-      technique_id: 'T1078',
-      name: 'Valid Accounts / General Security Telemetry',
-      tactic: 'Initial Access / Defense Evasion',
-      confidence: 'MEDIUM',
-      evidence: `อ้างอิงจาก Wazuh Rule #${ruleId} บนเครื่อง ${hostname}`,
-      url: 'https://attack.mitre.org/techniques/T1078/',
+      technique_id: 'UNMAPPED',
+      name: 'ไม่สามารถระบุ Technique ได้อย่างมั่นใจ (Insufficient Evidence)',
+      tactic: 'Unclassified / General Telemetry',
+      confidence: 'LOW',
+      evidence:
+        'หลักฐานใน Event Log ไม่เพียงพอสำหรับการจับคู่ MITRE ATT&CK Technique อย่างแม่นยำ (ระบบไม่บังคับจับคู่หากไม่มีหลักฐานชัดเจน)',
+      url: 'https://attack.mitre.org/',
     });
   }
 
   // Deterministic Risk Scoring (0 - 100)
   const breakdown: ScoringFactor[] = [];
-  let score = Math.min(42, Math.round((Math.min(ruleLevel, 15) / 15) * 42) + (ruleLevel === 16 ? 2 : 0));
+  let score =
+    ruleLevel === 0
+      ? 0
+      : Math.min(42, Math.round((Math.min(ruleLevel, 15) / 15) * 42) + (ruleLevel === 16 ? 2 : 0));
   breakdown.push({
     factor: `SIEM Rule Level (${ruleLevel}/16)`,
     points: score,
@@ -345,13 +454,16 @@ function buildAlertFromPayload(raw: Record<string, unknown>, idNum: number): Sec
     });
   }
 
-  const mitrePts = combined.includes('ransomware') || combined.includes('delete shadows') ? 22 : 18;
-  score += mitrePts;
-  breakdown.push({
-    factor: 'MITRE ATT&CK Tactic Severity',
-    points: mitrePts,
-    reason: `Mapped with verified log evidence to: ${mitre.map((m) => m.technique_id).join(', ')}`,
-  });
+  const mappedMitre = mitre.filter((m) => m.technique_id !== 'UNMAPPED');
+  if (mappedMitre.length > 0) {
+    const mitrePts = combined.includes('ransomware') || combined.includes('delete shadows') ? 22 : 18;
+    score += mitrePts;
+    breakdown.push({
+      factor: 'MITRE ATT&CK Tactic Severity',
+      points: mitrePts,
+      reason: `Mapped with verified log evidence to: ${mappedMitre.map((m) => m.technique_id).join(', ')}`,
+    });
+  }
 
   if (
     ['-enc', 'delete shadows', '/etc/shadow', 'union select', 'lsass', 'psexesvc'].some((s) =>
@@ -375,12 +487,35 @@ function buildAlertFromPayload(raw: Record<string, unknown>, idNum: number): Sec
     });
   }
 
-  const finalScore = Math.max(5, Math.min(100, score));
+  const finalScore = Math.max(ruleLevel === 0 ? 0 : 5, Math.min(100, score));
   const severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' =
     finalScore >= 85 ? 'CRITICAL' : finalScore >= 70 ? 'HIGH' : finalScore >= 45 ? 'MEDIUM' : 'LOW';
 
   let incidentType = 'General Security Event';
-  if (combined.includes('/etc/shadow')) incidentType = 'Unauthorized Privilege Escalation';
+  if (
+    Object.keys(scaObj).length > 0 ||
+    ruleGroups.includes('sca') ||
+    combined.includes('cis benchmark') ||
+    combined.includes('misconfiguration') ||
+    (combined.includes('firewall logging') && combined.includes('failed'))
+  ) {
+    incidentType = 'Security Misconfiguration';
+  } else if (
+    eventId === '7040' ||
+    ruleId === '61104' ||
+    combined.includes('service start type') ||
+    combined.includes('startup type') ||
+    (combined.includes('demand start') && combined.includes('auto start'))
+  ) {
+    const svc = String(winEventdata.param1 || winEventdata.serviceName || '');
+    if (svc.toLowerCase().includes('bits') || svc.toLowerCase().includes('background intelligent transfer') || combined.includes('bits')) {
+      incidentType = 'System Configuration Change (Windows BITS Service Startup)';
+    } else if (svc) {
+      incidentType = `System Configuration Change (${svc})`;
+    } else {
+      incidentType = 'System Configuration Change';
+    }
+  } else if (combined.includes('/etc/shadow')) incidentType = 'Unauthorized Privilege Escalation';
   else if (combined.includes('ransomware') || combined.includes('delete shadows'))
     incidentType = 'Ransomware & Recovery Inhibition';
   else if (combined.includes('lsass') || combined.includes('mimikatz'))
@@ -391,6 +526,104 @@ function buildAlertFromPayload(raw: Record<string, unknown>, idNum: number): Sec
     incidentType = 'Web Application Exploit (SQL Injection)';
   else if (combined.includes('brute force') || combined.includes('failed password'))
     incidentType = 'Brute Force Authentication Attack';
+  else if (mappedMitre.length > 0)
+    incidentType = `${mappedMitre[0].tactic}: ${mappedMitre[0].name}`;
+
+  const agentName = agentObj.name ? String(agentObj.name) : hostname;
+  const agentId = agentObj.id ? String(agentObj.id) : 'N/A';
+  const agentIp = agentObj.ip ? String(agentObj.ip) : undefined;
+  const userLabel = username || 'ไม่ระบุบัญชีผู้ใช้';
+
+  const contextSpan =
+    srcIp || dstIp
+      ? `Source IP: ${srcIp || 'N/A'} -> Destination IP: ${dstIp || 'N/A'}, ผู้ใช้: ${userLabel}`
+      : `Agent: ${agentName} (#${agentId}${agentIp ? `, Agent IP: ${agentIp}` : ''})${
+          eventId ? `, Event ID: ${eventId}` : ''
+        }, Rule #${ruleId} Level ${ruleLevel}`;
+
+  const citations: string[] = [
+    `[Raw Log Evidence] Host '${hostname}' (Rule #${ruleId}, Level ${ruleLevel}): ${rawLog}`,
+  ];
+  if (agentObj.name || agentObj.id || agentIp) {
+    citations.push(`[Agent Metadata] Agent='${agentName}' (ID: ${agentId}, Agent IP: ${agentIp || 'N/A'})`);
+  }
+  if (Object.keys(winSystem).length > 0) {
+    const svc = winEventdata.param1 || winEventdata.serviceName;
+    const transition =
+      winEventdata.param2 || winEventdata.param3
+        ? `, Transition: ${winEventdata.param2 || 'N/A'} -> ${winEventdata.param3 || 'N/A'}`
+        : '';
+    citations.push(
+      `[Windows Event Telemetry] Computer='${winSystem.computer || hostname}', EventID=${eventId || 'N/A'}, Channel=${winSystem.channel || 'N/A'}${svc ? `, Service='${svc}'` : ''}${transition}`
+    );
+  }
+  if (Object.keys(scaObj).length > 0) {
+    citations.push(
+      `[Wazuh SCA Compliance] Policy='${scaObj.policy || 'N/A'}', Check='${scaCheck.title || 'N/A'}', Result='${scaCheck.result || 'N/A'}'`
+    );
+  }
+  citations.push(`[MITRE ATT&CK STIX] ${mitre.map((m) => `${m.technique_id} (${m.name})`).join(', ')}`);
+
+  let behaviorAnalysis = '';
+  let recommendations: string[] = [];
+
+  if (incidentType.startsWith('System Configuration Change') || eventId === '7040' || ruleId === '61104') {
+    const svcName = String(winEventdata.param1 || winEventdata.serviceName || 'Windows Service');
+    const prevStart = String(winEventdata.param2 || 'N/A');
+    const newStart = String(winEventdata.param3 || 'N/A');
+    const agentIpNote =
+      agentIp && isPrivateOrLoopbackIp(agentIp)
+        ? ` ทั้งนี้ agent.ip = ${agentIp} เป็นข้อมูลการตั้งค่าของ Agent บนเครื่อง ไม่ควรนำไปตีความว่าเป็น Source IP ของการโจมตี`
+        : '';
+    behaviorAnalysis =
+      `เหตุการณ์เปลี่ยนแปลงการตั้งค่าการทำงานของบริการ Windows (Event ID ${eventId || '7040'}, Rule #${ruleId}, Level ${ruleLevel}) ` +
+      `บนเครื่อง '${hostname}' (Agent '${agentName}', ID ${agentId}): บริการ '${svcName}' ถูกเปลี่ยน Startup Type จาก '${prevStart}' เป็น '${newStart}'. ` +
+      `เหตุการณ์นี้ยังไม่ได้ยืนยันว่าเป็นการโจมตี เพราะอาจเกิดจาก Windows Update, การติดตั้งซอฟต์แวร์ หรือการปรับแต่งของผู้ดูแลระบบ ` +
+      `อย่างไรก็ดีควรตรวจสอบหากไม่ได้อยู่ในแผนงาน เนื่องจากบริการระบบอย่าง BITS อาจถูกนำไปใช้ดาวน์โหลดไฟล์หรือคงสถานะ Persistence ได้` +
+      agentIpNote;
+    recommendations = [
+      `1. ตรวจสอบกับผู้ดูแลระบบหรือ Change Request / ตาราง Windows Update บนเครื่อง '${hostname}' ว่ามีการปรับค่า '${svcName}' (${prevStart} -> ${newStart}) ตามแผนหรือไม่`,
+      `2. ตรวจสอบ Process Creation / Parent Process รอบเวลาเกิดเหตุ ว่ามีคำสั่ง sc config, Set-Service หรือ Registry Modification ที่ผิดปกติหรือไม่`,
+      `3. ตรวจสอบคิวงานและปลายทางของบริการ (เช่น bitsadmin /list /allusers หากเป็น BITS) ว่าไม่มีการเชื่อมต่อดาวน์โหลดไฟล์จากภายนอกที่ไม่รู้จัก`,
+      `4. ยังไม่ควรกำหนด MITRE ATT&CK Technique แบบบังคับจาก Alert เดียวนี้ (คงสถานะ UNMAPPED) และตรวจสอบการตั้งค่า agent.ip (${agentIp || 'N/A'}) ให้ตรงกับความจริง`,
+    ];
+  } else if (incidentType === 'Security Misconfiguration') {
+    const policyName = String(scaObj.policy || 'Security Configuration Assessment');
+    const checkTitle = String(scaCheck.title || description);
+    const checkResult = String(scaCheck.result || 'failed');
+    behaviorAnalysis =
+      `ตรวจพบการไม่ผ่านเกณฑ์ความปลอดภัย (Compliance / Hardening Gap) บนเครื่อง '${hostname}' ภายใต้นโยบาย '${policyName}': ` +
+      `รายการ '${checkTitle}' (ผลตรวจ: ${checkResult}) ไม่ได้เกิดจากการโจมตีภายนอกโดยตรง แต่ควรแก้ไขเพื่อยกระดับความปลอดภัยและการเก็บ Log`;
+    recommendations = [
+      `1. ตรวจสอบค่า Policy / GPO หรือ Baseline Configuration บนเครื่อง '${hostname}' ตามเกณฑ์ ${policyName}`,
+      `2. ดำเนินการแก้ไขคอนฟิกรายการ '${checkTitle}' ให้ตรงตามมาตรฐานความปลอดภัย`,
+      `3. สั่งรัน Wazuh SCA Scan ซ้ำเพื่อยืนยันว่าผลตรวจเปลี่ยนเป็น passed`,
+      `4. บันทึกผลการปรับปรุงหรือข้อยกเว้นลงใน Audit Trail ของทีม SOC`,
+    ];
+  } else if (malIocs.length > 0 || finalScore >= 45) {
+    behaviorAnalysis = `พบพฤติกรรมต้องสงสัยบนเครื่อง '${hostname}' จากโปรเซส/คำสั่ง '${
+      commandLine || processName || 'system'
+    }' ภายใต้บัญชี '${userLabel}' ที่เชื่อมโยงกับเทคนิค (${mitre
+      .map((m) => m.technique_id)
+      .join(', ')}) ตามหลักฐานใน Log`;
+    recommendations = [
+      `1. [Containment - NIST SP 800-61] ตรวจสอบและจำกัดการเชื่อมต่อของเครื่อง '${hostname}'${srcIp ? ` และ IP ต้นทาง '${srcIp}'` : ''} บน Firewall / EDR`,
+      `2. [Investigation] ตรวจสอบประวัติการรันคำสั่งและ Authentication Logs ของบัญชี '${userLabel}' บนเครื่อง '${hostname}'`,
+      `3. [Eradication] ตรวจสอบและบล็อก Indicator ต้องสงสัย (${[srcIp, domain, fileHash].filter(Boolean).join(' / ') || 'ตามหลักฐานใน Raw Log'}) พร้อมรีเซ็ตสิทธิ์หากพบการละเมิด`,
+      `4. [Recovery & Hardening] ตรวจสอบความสมบูรณ์ของระบบและบันทึกผลใน Session Audit Log`,
+    ];
+  } else {
+    behaviorAnalysis = `เหตุการณ์ระดับความรุนแรง Level ${ruleLevel} บนเครื่อง '${hostname}' (บัญชี: '${userLabel}') โดยไม่พบ IOC อันตรายหรือคำสั่งโจมตีที่ซับซ้อนเพิ่มเติม`;
+    recommendations = [
+      `1. ยืนยันกับเจ้าของระบบหรือตาราง Change Request ว่ากิจกรรมบน '${hostname}' เป็นงานที่ได้รับอนุญาตหรือไม่`,
+      `2. หากเป็นงานบำรุงรักษาตามปกติ สามารถบันทึกเป็น False Positive เพื่อปรับจูน Rule Engine ต่อไป`,
+    ];
+  }
+
+  const isNonAttackConfig =
+    (incidentType.startsWith('System Configuration Change') || incidentType === 'Security Misconfiguration') &&
+    malIocs.length === 0 &&
+    finalScore < 45;
 
   const analysis: AlertAnalysis = {
     id: idNum,
@@ -401,26 +634,14 @@ function buildAlertFromPayload(raw: Record<string, unknown>, idNum: number): Sec
     ioc_results: iocs,
     mitre_mapping: mitre,
     ai_provider: 'Built-in Deterministic Evidence AI Engine',
-    ai_summary: `ตรวจพบเหตุการณ์ '${incidentType}' บนเครื่องเป้าหมาย '${hostname}' (Source IP: ${srcIp} -> Destination IP: ${dstIp}, ผู้ใช้: ${username}) โดยระบบตรวจจับ ${source} แจ้งเตือนว่า: ${description}`,
-    behavior_analysis: `พบพฤติกรรมต้องสงสัยบนเครื่อง '${hostname}' จากโปรเซส/คำสั่ง '${
-      commandLine || processName
-    }' ภายใต้บัญชี '${username}' ซึ่งสอดคล้องกับเทคนิค MITRE ATT&CK (${mitre
-      .map((m) => m.technique_id)
-      .join(', ')}) ตามมาตรฐานการวิเคราะห์หลักฐานของ SOC`,
+    ai_summary: `ตรวจพบเหตุการณ์ '${incidentType}' บนเครื่องเป้าหมาย '${hostname}' (${contextSpan}) โดยระบบตรวจจับ ${source} แจ้งเตือนว่า: ${description}`,
+    behavior_analysis: behaviorAnalysis,
     risk_justification: `จัดอยู่ในระดับความเสี่ยง ${severity} (Risk Score: ${finalScore}/100) เนื่องจาก: ${breakdown
-      .map((b) => `${b.factor} (+${b.points} คะแนน)`)
-      .join('; ')}`,
-    evidence_citations: [
-      `[Raw Log Evidence] Host '${hostname}' (Rule #${ruleId}, Level ${ruleLevel}): ${rawLog}`,
-      `[MITRE ATT&CK STIX] ${mitre.map((m) => `${m.technique_id} (${m.name})`).join(', ')}`,
-    ],
-    recommendations: [
-      `1. [Containment - NIST SP 800-61] ตรวจสอบและจำกัดการเชื่อมต่อของเครื่อง '${hostname}' และ IP ต้นทาง '${srcIp}' บน Firewall / EDR`,
-      `2. [Investigation] ตรวจสอบประวัติการรันคำสั่งและ Authentication Logs ของบัญชี '${username}' บนเครื่อง '${hostname}'`,
-      `3. [Eradication] บล็อก Indicator ต้องสงสัย (${srcIp} ${domain ? `/ ${domain}` : ''}) และรีเซ็ตสิทธิ์หากพบการละเมิด`,
-      `4. [Recovery & Hardening] ตรวจสอบความสมบูรณ์ของระบบและบันทึกผลใน Session Audit Log`,
-    ],
-    is_suspicious: finalScore >= 45,
+      .map((b) => `${b.factor} (${b.points >= 0 ? `+${b.points}` : b.points} คะแนน)`)
+      .join('; ')} | เทคนิค MITRE ATT&CK: ${mitre.map((m) => `${m.technique_id} (${m.name})`).join(', ')}`,
+    evidence_citations: citations,
+    recommendations,
+    is_suspicious: isNonAttackConfig ? false : finalScore >= 45,
     requires_analyst_review: true,
     analysis_duration_ms: 8.4,
     analyzed_at: new Date().toISOString(),
@@ -430,7 +651,7 @@ function buildAlertFromPayload(raw: Record<string, unknown>, idNum: number): Sec
     id: idNum,
     alert_code: `ALT-${String(idNum).padStart(4, '0')}`,
     external_id: externalId,
-    dedup_hash: `${ruleId}-${hostname}-${srcIp}-${description}`,
+    dedup_hash: `${ruleId}-${hostname}-${srcIp || ''}-${description}`,
     occurrence_count: 1,
     source,
     timestamp: ts,
@@ -445,7 +666,7 @@ function buildAlertFromPayload(raw: Record<string, unknown>, idNum: number): Sec
     command_line: commandLine,
     domain,
     file_hash: fileHash,
-    protocol: String(dataObj.protocol || raw.protocol || 'TCP'),
+    protocol,
     raw_log: rawLog,
     raw_payload: raw,
     status: 'PENDING_REVIEW',

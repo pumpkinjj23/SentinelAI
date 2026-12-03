@@ -255,7 +255,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                     <SeverityBadge severity={an.severity} />
                     <StatusBadge status={a.status} />
                     <span className="text-xs font-mono text-slate-600 dark:text-slate-300">
-                      Host: <strong>{a.hostname}</strong> · IP: <strong>{a.src_ip || 'internal'}</strong> · Score: <strong>{an.risk_score}/100</strong>
+                      Host: <strong>{a.hostname || 'unknown-host'}</strong> · Rule: <strong>#{a.rule_id || 'N/A'}</strong> (Lv {a.rule_level}) · {a.src_ip ? <>IP: <strong>{a.src_ip}</strong></> : <span>Endpoint Log</span>} · Score: <strong>{an.risk_score}/100</strong>
                     </span>
                   </div>
 

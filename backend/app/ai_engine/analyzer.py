@@ -13,6 +13,36 @@ def _build_evidence_citations(
     citations.append(
         f"[Raw Log Evidence] Host '{normalized_alert.get('hostname')}' (Rule #{normalized_alert.get('rule_id')}, Level {normalized_alert.get('rule_level')}): {normalized_alert.get('raw_log')}"
     )
+
+    raw_payload = normalized_alert.get("raw_payload") if isinstance(normalized_alert.get("raw_payload"), dict) else {}
+    agent_obj = raw_payload.get("agent") if isinstance(raw_payload.get("agent"), dict) else {}
+    data_obj = raw_payload.get("data") if isinstance(raw_payload.get("data"), dict) else {}
+    win_obj = data_obj.get("win") if isinstance(data_obj.get("win"), dict) else {}
+    win_system = win_obj.get("system") if isinstance(win_obj.get("system"), dict) else {}
+    win_eventdata = win_obj.get("eventdata") if isinstance(win_obj.get("eventdata"), dict) else {}
+    sca_obj = data_obj.get("sca") if isinstance(data_obj.get("sca"), dict) else {}
+    sca_check = sca_obj.get("check") if isinstance(sca_obj.get("check"), dict) else {}
+
+    if agent_obj.get("name") or agent_obj.get("id") or agent_obj.get("ip"):
+        citations.append(
+            f"[Agent Metadata] Agent='{agent_obj.get('name') or 'N/A'}' (ID: {agent_obj.get('id') or 'N/A'}, Agent IP: {agent_obj.get('ip') or 'N/A'})"
+        )
+    if win_system:
+        svc_name = win_eventdata.get("param1") or win_eventdata.get("serviceName")
+        change_detail = (
+            f", Transition: {win_eventdata.get('param2')} -> {win_eventdata.get('param3')}"
+            if (win_eventdata.get("param2") or win_eventdata.get("param3"))
+            else ""
+        )
+        citations.append(
+            f"[Windows Event Telemetry] Computer='{win_system.get('computer') or normalized_alert.get('hostname')}', EventID={win_system.get('eventID') or 'N/A'}, Channel={win_system.get('channel') or 'N/A'}"
+            + (f", Service='{svc_name}'" if svc_name else "")
+            + change_detail
+        )
+    if sca_obj:
+        citations.append(
+            f"[Wazuh SCA Compliance] Policy='{sca_obj.get('policy') or 'N/A'}', Check='{sca_check.get('title') or 'N/A'}', Result='{sca_check.get('result') or 'N/A'}'"
+        )
     if normalized_alert.get("command_line"):
         citations.append(f"[Command/URI Telemetry] {normalized_alert.get('command_line')}")
 
@@ -43,24 +73,45 @@ def _deterministic_evidence_analysis(
     score = risk_eval["risk_score"]
     incident_type = risk_eval["incident_type"]
     host = normalized_alert.get("hostname") or "unknown-host"
-    src_ip = normalized_alert.get("src_ip") or "N/A"
-    dst_ip = normalized_alert.get("dst_ip") or "N/A"
+    src_ip = normalized_alert.get("src_ip")
+    dst_ip = normalized_alert.get("dst_ip")
     user = normalized_alert.get("username") or "ไม่ระบุบัญชีผู้ใช้"
     desc = normalized_alert.get("description") or ""
     desc_lower = desc.lower()
+
+    raw_payload = normalized_alert.get("raw_payload") if isinstance(normalized_alert.get("raw_payload"), dict) else {}
+    agent_obj = raw_payload.get("agent") if isinstance(raw_payload.get("agent"), dict) else {}
+    data_obj = raw_payload.get("data") if isinstance(raw_payload.get("data"), dict) else {}
+    win_obj = data_obj.get("win") if isinstance(data_obj.get("win"), dict) else {}
+    win_system = win_obj.get("system") if isinstance(win_obj.get("system"), dict) else {}
+    win_eventdata = win_obj.get("eventdata") if isinstance(win_obj.get("eventdata"), dict) else {}
+    sca_obj = data_obj.get("sca") if isinstance(data_obj.get("sca"), dict) else {}
+    sca_check = sca_obj.get("check") if isinstance(sca_obj.get("check"), dict) else {}
+
+    agent_name = agent_obj.get("name") or host
+    agent_id = agent_obj.get("id") or "N/A"
+    agent_ip = agent_obj.get("ip")
+    event_id = str(win_system.get("eventID") or "")
 
     mitre_str = ", ".join(f"{m['technique_id']} ({m['name']})" for m in mitre_mappings)
     malicious_iocs = [i for i in ioc_results if i.get("reputation") in ("MALICIOUS", "SUSPICIOUS")]
     ioc_summary = (
         ", ".join(f"{i['value']} [{i['reputation']} - {i['source']}]" for i in malicious_iocs)
         if malicious_iocs
-        else "ไม่พบ IOC ภายนอกที่ติดแบล็กลิสต์ (เป็นการทำงานภายในเครือข่าย)"
+        else "ไม่พบ IOC ภายนอกที่ติดแบล็กลิสต์ (ไม่มีหลักฐานการโจมตีจากเครือข่ายภายนอก)"
     )
+
+    if src_ip or dst_ip:
+        context_span = f"Source IP: {src_ip or 'N/A'} -> Destination IP: {dst_ip or 'N/A'}, ผู้ใช้: {user}"
+    else:
+        agent_note = f"Agent: {agent_name} (#{agent_id}" + (f", Agent IP: {agent_ip}" if agent_ip else "") + ")"
+        event_note = f", Event ID: {event_id}" if event_id else ""
+        context_span = f"{agent_note}{event_note}, ผู้ใช้: {user}, Rule #{normalized_alert.get('rule_id')} Level {normalized_alert.get('rule_level')}"
 
     # Question 1: เกิดเหตุการณ์อะไรขึ้น? (ai_summary)
     ai_summary = (
         f"ตรวจพบเหตุการณ์ '{incident_type}' บนเครื่องเป้าหมาย '{host}' "
-        f"(Source IP: {src_ip} -> Destination IP: {dst_ip}, ผู้ใช้: {user}) "
+        f"({context_span}) "
         f"โดยระบบตรวจจับ {normalized_alert.get('source')} แจ้งเตือนว่า: {desc}"
     )
 
@@ -175,6 +226,47 @@ def _deterministic_evidence_analysis(
             f"2. ตรวจสอบประวัติการ Query ข้อมูลในฐานข้อมูลหรือไฟล์ที่ถูกเข้าถึงโดยบัญชี '{user}' ก่อนเกิดการส่งออกข้อมูล",
             f"3. เพิ่มโดเมน '{normalized_alert.get('domain')}' และ IP '{dst_ip}' ลงในรายการเฝ้าระวังของ DNS Firewall / Proxy",
         ]
+    elif (
+        incident_type.startswith("System Configuration Change")
+        or event_id == "7040"
+        or str(normalized_alert.get("rule_id") or "") == "61104"
+    ):
+        svc_name = win_eventdata.get("param1") or win_eventdata.get("serviceName") or "Windows Service"
+        prev_start = win_eventdata.get("param2") or "N/A"
+        new_start = win_eventdata.get("param3") or "N/A"
+        agent_ip_note = (
+            f" ทั้งนี้ agent.ip = {agent_ip} เป็นข้อมูลการตั้งค่าของ Agent บนเครื่อง ไม่ควรนำไปตีความว่าเป็น Source IP ของการโจมตี"
+            if agent_ip in ("127.0.0.1", "::1", "localhost")
+            else ""
+        )
+        behavior_analysis = (
+            f"เหตุการณ์เปลี่ยนแปลงการตั้งค่าการทำงานของบริการ Windows (Event ID {event_id or '7040'}, Rule #{normalized_alert.get('rule_id')}, "
+            f"Level {normalized_alert.get('rule_level')}) บนเครื่อง '{host}' (Agent '{agent_name}', ID {agent_id}): "
+            f"บริการ '{svc_name}' ถูกเปลี่ยน Startup Type จาก '{prev_start}' เป็น '{new_start}'. "
+            f"เหตุการณ์นี้ยังไม่ได้ยืนยันว่าเป็นการโจมตี เพราะอาจเกิดจาก Windows Update, การติดตั้งซอฟต์แวร์ หรือการปรับแต่งของผู้ดูแลระบบ "
+            f"อย่างไรก็ดีควรตรวจสอบหากไม่ได้อยู่ในแผนงาน เนื่องจากบริการระบบอย่าง BITS อาจถูกนำไปใช้ดาวน์โหลดไฟล์หรือคงสถานะ Persistence ในบางกรณี"
+            f"{agent_ip_note}"
+        )
+        recommendations = [
+            f"1. ตรวจสอบกับผู้ดูแลระบบหรือ Change Request / ตาราง Windows Update บนเครื่อง '{host}' ในช่วงเวลาเกิดเหตุว่ามีการปรับค่า '{svc_name}' ({prev_start} -> {new_start}) ตามแผนหรือไม่",
+            f"2. ตรวจสอบ Process Creation / Parent Process (Sysmon Event ID 1 หรือ Security 4688) รอบเวลาเกิดเหตุ ว่ามีคำสั่ง `sc config`, `Set-Service` หรือ Registry Modification ที่ผิดปกติหรือไม่",
+            f"3. ตรวจสอบคิวงานและปลายทางของบริการ (เช่น `bitsadmin /list /allusers` หากเป็น BITS) ว่าไม่มีการเชื่อมต่อหรือดาวน์โหลดไฟล์จากโดเมน/IP ภายนอกที่ไม่รู้จัก",
+            "4. ยังไม่ควรกำหนด MITRE ATT&CK Technique แบบบังคับจาก Alert เดียวนี้ (คงสถานะ UNMAPPED) และหาก agent.ip เป็น 127.0.0.1 ให้ตรวจสอบการตั้งค่า Wazuh Agent เพื่อความถูกต้องของ Inventory",
+        ]
+    elif incident_type == "Security Misconfiguration":
+        policy_name = sca_obj.get("policy") or "Security Configuration Assessment"
+        check_title = sca_check.get("title") or desc
+        check_result = sca_check.get("result") or "failed"
+        behavior_analysis = (
+            f"ตรวจพบการไม่ผ่านเกณฑ์ความปลอดภัย (Compliance / Hardening Gap) บนเครื่อง '{host}' ภายใต้นโยบาย '{policy_name}': "
+            f"รายการ '{check_title}' (ผลตรวจ: {check_result}) ไม่ได้เกิดจากการโจมตีภายนอกโดยตรง แต่ทำให้การตรวจจับหรือการป้องกันบนโฮสต์ลดประสิทธิภาพลง"
+        )
+        recommendations = [
+            f"1. ตรวจสอบค่า Policy / Group Policy Object (GPO) หรือ Baseline Configuration บนเครื่อง '{host}' ตามเกณฑ์ {policy_name}",
+            f"2. ดำเนินการแก้ไขคอนฟิกให้ตรงตามรายการ '{check_title}' (หรือบันทึกข้อยกเว้นพร้อมเหตุผลทางธุรกิจหากเป็นการตั้งค่าโดยตั้งใจ)",
+            "3. สั่งรัน Wazuh SCA Scan ซ้ำเพื่อยืนยันว่าสถานะเปลี่ยนจาก failed เป็น passed หลังปรับปรุงค่าแล้ว",
+            "4. หากเป็นรายการด้าน Audit/Firewall Logging ควรเปิดใช้ Log Retention และส่งต่อไปยัง SIEM อย่างสม่ำเสมอ",
+        ]
     else:
         behavior_analysis = (
             f"เหตุการณ์มีระดับความรุนแรงตามกฎพื้นฐานอยู่ที่ Level {normalized_alert.get('rule_level')} "
@@ -193,7 +285,12 @@ def _deterministic_evidence_analysis(
     )
 
     citations = _build_evidence_citations(normalized_alert, ioc_results, mitre_mappings)
-    is_suspicious = score >= 45
+    is_non_attack_config = (
+        (incident_type.startswith("System Configuration Change") or incident_type == "Security Misconfiguration")
+        and not malicious_iocs
+        and score < 45
+    )
+    is_suspicious = False if is_non_attack_config else (score >= 45)
     requires_review = True  # Principle: AI is an assistant, human analyst always reviews
 
     return {
@@ -236,10 +333,11 @@ def _build_llm_prompt(
     }
     return (
         "คุณคือ Senior SOC Analyst AI ของระบบ SentinelAI จงวิเคราะห์ข้อมูล Security Alert ต่อไปนี้โดยอ้างอิงจากหลักฐานที่ให้เท่านั้น "
-        "ห้ามเปลี่ยนค่า Risk Score ที่ Rule Engine คำนวณไว้ แต่ให้อธิบายประกอบอย่างมีหลักฐาน\n"
+        "ห้ามเปลี่ยนค่า Risk Score ที่ Rule Engine คำนวณไว้ ห้ามสมมติ IP/Host/Technique ที่ไม่อยู่ในหลักฐาน "
+        "และห้ามตีความ agent.ip (เช่น 127.0.0.1) ว่าเป็น Source/Destination IP ของการโจมตี หากเป็นเหตุการณ์ตั้งค่าหรือ SCA Compliance ให้แยกแยะว่ายังไม่ยืนยันเป็นการโจมตี\n"
         "ตอบกลับเป็น JSON Object เท่านั้น โดยมีคีย์ดังนี้:\n"
         "- ai_summary (string ภาษาไทย): ตอบคำถามข้อ 1 เกิดเหตุการณ์อะไรขึ้น?\n"
-        "- behavior_analysis (string ภาษาไทย): วิเคราะห์พฤติกรรมเชิงเทคนิคจากโปรเซส คำสั่ง หรือทราฟฟิก\n"
+        "- behavior_analysis (string ภาษาไทย): วิเคราะห์พฤติกรรมเชิงเทคนิคจากโปรเซส คำสั่ง Event ID หรือคอนฟิกที่ตรวจพบ\n"
         "- risk_justification (string ภาษาไทย): ตอบคำถามข้อ 2 และ 3 ว่าเหตุใดจึงได้ระดับความเสี่ยงและคะแนนนี้ พร้อมอ้างอิง IOC และ MITRE\n"
         "- recommendations (array of strings ภาษาไทย 3-4 ข้อ): ตอบคำถามข้อ 5 ว่า SOC Analyst ควรตรวจสอบอะไรต่อ?\n"
         "- is_suspicious (boolean)\n\n"

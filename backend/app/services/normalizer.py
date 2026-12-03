@@ -64,13 +64,25 @@ def normalize_alert_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(payload, dict) or not payload:
         raise AlertValidationError("Alert payload must be a non-empty JSON object.")
 
+    outer_id = payload.get("_id")
+    if isinstance(payload.get("_source"), dict) and "rule" not in payload and "agent" not in payload:
+        payload = dict(payload["_source"])
+        if outer_id and not payload.get("id") and not payload.get("external_id"):
+            payload["id"] = outer_id
+
     # Detect Wazuh structured format vs flat format
     rule_obj = payload.get("rule") if isinstance(payload.get("rule"), dict) else {}
     agent_obj = payload.get("agent") if isinstance(payload.get("agent"), dict) else {}
     data_obj = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    win_obj = data_obj.get("win") if isinstance(data_obj.get("win"), dict) else {}
+    win_system = win_obj.get("system") if isinstance(win_obj.get("system"), dict) else {}
+    win_eventdata = win_obj.get("eventdata") if isinstance(win_obj.get("eventdata"), dict) else {}
+    sca_obj = data_obj.get("sca") if isinstance(data_obj.get("sca"), dict) else {}
+    sca_check = sca_obj.get("check") if isinstance(sca_obj.get("check"), dict) else {}
 
     description = (
         rule_obj.get("description")
+        or sca_check.get("title")
         or payload.get("description")
         or payload.get("message")
         or payload.get("title")
@@ -98,50 +110,77 @@ def normalize_alert_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         rule_level = 6
 
     hostname = (
-        agent_obj.get("name")
+        win_system.get("computer")
         or payload.get("hostname")
         or data_obj.get("hostname")
+        or agent_obj.get("name")
         or "unknown-host"
     )
+    # Never fall back to agent.ip (e.g. 127.0.0.1) as src_ip or dst_ip:
+    # agent.ip identifies the Wazuh agent transport address, not an attack network flow.
     src_ip = (
         data_obj.get("srcip")
         or data_obj.get("src_ip")
+        or win_eventdata.get("ipAddress")
         or payload.get("src_ip")
         or payload.get("srcip")
-        or agent_obj.get("ip")
     )
     dst_ip = (
         data_obj.get("dstip")
         or data_obj.get("dst_ip")
         or payload.get("dst_ip")
         or payload.get("dstip")
-        or agent_obj.get("ip")
     )
     username = (
         data_obj.get("srcuser")
         or data_obj.get("dstuser")
+        or win_eventdata.get("targetUserName")
+        or win_eventdata.get("subjectUserName")
         or payload.get("username")
         or payload.get("user")
     )
     process_name = (
         data_obj.get("process")
+        or win_eventdata.get("image")
         or payload.get("process_name")
         or payload.get("process")
     )
     command_line = (
         data_obj.get("command_line")
+        or win_eventdata.get("commandLine")
         or data_obj.get("url")
         or payload.get("command_line")
     )
     domain = data_obj.get("domain") or payload.get("domain")
     file_hash = data_obj.get("file_hash") or payload.get("file_hash")
-    protocol = data_obj.get("protocol") or payload.get("protocol")
+    protocol = data_obj.get("protocol") or payload.get("protocol") or win_system.get("channel")
 
-    raw_log = (
-        payload.get("full_log")
-        or payload.get("raw_log")
-        or description
-    )
+    raw_log = payload.get("full_log") or payload.get("raw_log")
+    if not raw_log and win_system:
+        win_parts = [
+            f"Computer={win_system.get('computer')}" if win_system.get("computer") else None,
+            f"EventID={win_system.get('eventID')}" if win_system.get("eventID") else None,
+            f"Channel={win_system.get('channel')}" if win_system.get("channel") else None,
+            f"Severity={win_system.get('severityValue')}" if win_system.get("severityValue") else None,
+            f"Service={win_eventdata.get('param1') or win_eventdata.get('serviceName')}"
+            if (win_eventdata.get("param1") or win_eventdata.get("serviceName"))
+            else None,
+            f"PreviousStart={win_eventdata.get('param2')}" if win_eventdata.get("param2") else None,
+            f"NewStart={win_eventdata.get('param3')}" if win_eventdata.get("param3") else None,
+            f"BinaryPath={win_eventdata.get('param4')}" if win_eventdata.get("param4") else None,
+        ]
+        win_detail = ", ".join(p for p in win_parts if p)
+        raw_log = f"{description} ({win_detail})" if win_detail else description
+    elif not raw_log and sca_obj:
+        sca_parts = [
+            f"Policy={sca_obj.get('policy')}" if sca_obj.get("policy") else None,
+            f"Check={sca_check.get('title')}" if sca_check.get("title") else None,
+            f"Result={sca_check.get('result')}" if sca_check.get("result") else None,
+        ]
+        sca_detail = ", ".join(p for p in sca_parts if p)
+        raw_log = f"{description} ({sca_detail})" if sca_detail else description
+    if not raw_log:
+        raw_log = description
 
     def clean_opt(val: Any) -> str | None:
         if val is None:
@@ -176,7 +215,7 @@ def normalize_alert_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         "external_id": external_id,
         "dedup_hash": dedup_hash,
         "source": str(source).strip(),
-        "timestamp": parse_timestamp(payload.get("timestamp")),
+        "timestamp": parse_timestamp(payload.get("timestamp") or payload.get("@timestamp")),
         "rule_id": rule_id,
         "rule_level": rule_level,
         "description": description,

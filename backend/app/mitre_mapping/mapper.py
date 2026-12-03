@@ -91,7 +91,7 @@ MITRE_KNOWLEDGE_BASE: Dict[str, Dict[str, Any]] = {
         "name": "Exfiltration Over C2 Channel",
         "tactic": "Exfiltration",
         "url": "https://attack.mitre.org/techniques/T1041/",
-        "keywords": ["data exfiltration", "large outbound", "gb transferred", "transferred"],
+        "keywords": ["data exfiltration", "large outbound", "gb transferred", "bytes transferred"],
     },
     "T1078": {
         "technique_id": "T1078",

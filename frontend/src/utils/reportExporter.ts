@@ -217,24 +217,48 @@ export function exportPrintableRemediationReport(
       };
       const sevStyle = sevColors[an.severity] || sevColors.LOW;
 
+      const statusBadgeColors: Record<string, { bg: string; text: string; border: string }> = {
+        APPROVED: { bg: '#d1fae5', text: '#065f46', border: '#10b981' },
+        PENDING_REVIEW: { bg: '#fef3c7', text: '#92400e', border: '#f59e0b' },
+        ESCALATED: { bg: '#f3e8ff', text: '#6b21a8', border: '#a855f7' },
+        FALSE_POSITIVE: { bg: '#f1f5f9', text: '#475569', border: '#94a3b8' },
+        REJECTED: { bg: '#ffe4e6', text: '#9f1239', border: '#fb7185' },
+      };
+      const stBadgeStyle = statusBadgeColors[a.status] || statusBadgeColors.PENDING_REVIEW;
+
+      const rawPayload = (a.raw_payload || {}) as Record<string, unknown>;
+      const agentObj = (rawPayload.agent as Record<string, unknown>) || {};
+      const dataObj = (rawPayload.data as Record<string, unknown>) || {};
+      const winObj = (dataObj.win as Record<string, unknown>) || {};
+      const winSystem = (winObj.system as Record<string, unknown>) || {};
+      const eventIdStr = winSystem.eventID ? String(winSystem.eventID) : 'N/A';
+      const agentText = agentObj.name
+        ? `${String(agentObj.name)} (ID: ${String(agentObj.id || 'N/A')}${
+            agentObj.ip ? `, Agent IP: ${String(agentObj.ip)}` : ''
+          })`
+        : 'N/A';
+
       const mitreRows = an.mitre_mapping
-        .map(
-          (m) => `
+        .map((m) => {
+          const isUnmapped = m.technique_id === 'UNMAPPED';
+          const badgeStyle = isUnmapped
+            ? 'color:#475569;background:#f1f5f9;'
+            : 'color:#047857;background:#ecfdf5;';
+          return `
           <tr>
-            <td style="padding:6px 10px;border:1px solid #cbd5e1;font-family:monospace;font-weight:800;color:#047857;background:#ecfdf5;white-space:nowrap;">${m.technique_id}</td>
-            <td style="padding:6px 10px;border:1px solid #cbd5e1;font-weight:700;word-break:break-word;">${m.name}</td>
-            <td style="padding:6px 10px;border:1px solid #cbd5e1;word-break:break-word;">${m.tactic}</td>
-            <td style="padding:6px 10px;border:1px solid #cbd5e1;font-size:12px;word-break:break-word;">${m.evidence}</td>
-          </tr>`
-        )
+            <td style="padding:6px 10px;border:1px solid #cbd5e1;font-family:monospace;font-weight:800;${badgeStyle}white-space:nowrap;">${escapeHtml(m.technique_id)}</td>
+            <td style="padding:6px 10px;border:1px solid #cbd5e1;font-weight:700;word-break:break-word;">${escapeHtml(m.name)}</td>
+            <td style="padding:6px 10px;border:1px solid #cbd5e1;word-break:break-word;">${escapeHtml(m.tactic)}</td>
+            <td style="padding:6px 10px;border:1px solid #cbd5e1;font-size:12px;word-break:break-word;">${escapeHtml(m.evidence)}</td>
+          </tr>`;
+        })
         .join('');
 
       const remediationList = an.recommendations
         .map(
           (rec) =>
-            `<li style="margin-bottom:6px;padding:8px 12px;background:#ecfdf5;border-left:4px solid #059669;border-radius:6px;font-weight:700;color:#064e3b;word-break:break-word;">${rec.replace(
-              /^\d+\.\s*/,
-              ''
+            `<li style="margin-bottom:6px;padding:8px 12px;background:#ecfdf5;border-left:4px solid #059669;border-radius:6px;font-weight:700;color:#064e3b;word-break:break-word;">${escapeHtml(
+              rec.replace(/^\d+\.\s*/, '')
             )}</li>`
         )
         .join('');
@@ -244,10 +268,24 @@ export function exportPrintableRemediationReport(
           ? an.ioc_results
               .map(
                 (ioc) =>
-                  `<li style="margin-bottom:3px;word-break:break-all;"><strong>[${ioc.indicator_type.toUpperCase()}] ${ioc.value}</strong> — สถานะ: <strong>${ioc.reputation} (${ioc.confidence_score}%)</strong> | <span style="word-break:break-word;">${ioc.details}</span></li>`
+                  `<li style="margin-bottom:3px;word-break:break-all;"><strong>[${escapeHtml(
+                    ioc.indicator_type.toUpperCase()
+                  )}] ${escapeHtml(ioc.value)}</strong> — สถานะ: <strong>${escapeHtml(ioc.reputation)} (${
+                    ioc.confidence_score
+                  }%)</strong> | <span style="word-break:break-word;">${escapeHtml(ioc.details)}</span></li>`
               )
               .join('')
-          : '<li>ไม่พบ IOC ภายนอก (กิจกรรมภายในเครือข่าย)</li>';
+          : '<li>ไม่พบ IOC ภายนอก (ไม่มีหลักฐานการโจมตีจากเครือข่ายภายนอก)</li>';
+
+      const citationsList =
+        (an.evidence_citations || []).length > 0
+          ? an.evidence_citations
+              .map(
+                (c) =>
+                  `<li style="margin-bottom:3px;font-family:monospace;font-size:11.5px;word-break:break-word;">${escapeHtml(c)}</li>`
+              )
+              .join('')
+          : `<li style="font-family:monospace;font-size:11.5px;">${escapeHtml(a.raw_log)}</li>`;
 
       // Note: Do NOT put page-break-inside:avoid on the outer card so it never gets pushed off Page 1!
       // If there are multiple alerts, start subsequent alerts on a new page cleanly.
@@ -258,39 +296,45 @@ export function exportPrintableRemediationReport(
         <!-- Top Header Row -->
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;border-bottom:2px solid #e2e8f0;padding-bottom:10px;margin-bottom:12px;">
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;">
-            <span style="display:inline-block;font-family:monospace;font-size:13px;font-weight:800;background:#059669;color:#ffffff;border:1px solid #047857;padding:4px 10px;border-radius:6px;white-space:nowrap;">${a.alert_code}</span>
-            <span style="font-size:16px;font-weight:800;color:#0f172a;word-break:break-word;">${an.incident_type}</span>
+            <span style="display:inline-block;font-family:monospace;font-size:13px;font-weight:800;background:#059669;color:#ffffff;border:1px solid #047857;padding:4px 10px;border-radius:6px;white-space:nowrap;">${escapeHtml(a.alert_code)}</span>
+            <span style="font-size:16px;font-weight:800;color:#0f172a;word-break:break-word;">${escapeHtml(an.incident_type)}</span>
           </div>
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
             <span style="display:inline-block;white-space:nowrap;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:${sevStyle.bg};color:${sevStyle.text};border:1px solid ${sevStyle.border};">
-              Severity: ${an.severity} (${an.risk_score}/100)
+              Severity: ${escapeHtml(an.severity)} (${an.risk_score}/100)
             </span>
-            <span style="display:inline-block;white-space:nowrap;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:#d1fae5;color:#065f46;border:1px solid #10b981;">
-              สถานะ: ${statusLabel}
+            <span style="display:inline-block;white-space:nowrap;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:${stBadgeStyle.bg};color:${stBadgeStyle.text};border:1px solid ${stBadgeStyle.border};">
+              สถานะ: ${escapeHtml(statusLabel)}
             </span>
           </div>
         </div>
 
         <table style="width:100%;table-layout:fixed;border-collapse:collapse;margin-bottom:12px;font-size:12.5px;">
           <tr>
-            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;width:25%;word-break:break-word;"><strong>เครื่องเป้าหมาย (Host):</strong><br/>${a.hostname}</td>
-            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;width:25%;word-break:break-word;"><strong>Source IP:</strong><br/>${a.src_ip || 'N/A'}</td>
-            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;width:25%;word-break:break-word;"><strong>Destination IP:</strong><br/>${a.dst_ip || 'N/A'}</td>
-            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;width:25%;word-break:break-word;"><strong>บัญชีผู้ใช้:</strong><br/>${a.username || 'N/A'}</td>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;width:25%;word-break:break-word;"><strong>เครื่องเป้าหมาย (Host):</strong><br/>${escapeHtml(a.hostname || 'unknown-host')}</td>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;width:25%;word-break:break-word;"><strong>Source IP / Flow:</strong><br/>${escapeHtml(a.src_ip || 'N/A (Host Event)')}</td>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;width:25%;word-break:break-word;"><strong>Destination IP:</strong><br/>${escapeHtml(a.dst_ip || 'N/A')}</td>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;width:25%;word-break:break-word;"><strong>บัญชีผู้ใช้:</strong><br/>${escapeHtml(a.username || 'N/A')}</td>
+          </tr>
+          <tr>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>Rule ID / Level:</strong><br/>#${escapeHtml(a.rule_id || 'N/A')} (Level ${a.rule_level}/16)</td>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>Windows Event ID:</strong><br/>${escapeHtml(eventIdStr)}</td>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>Agent Metadata:</strong><br/>${escapeHtml(agentText)}</td>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>เวลาเกิดเหตุ (Event Time):</strong><br/>${escapeHtml(formatThaiDateTime(a.timestamp))}</td>
           </tr>
         </table>
 
         <div style="margin-bottom:10px;">
           <h4 style="margin:0 0 4px 0;font-size:13.5px;color:#0f172a;">สรุปเหตุการณ์และพฤติกรรมที่ตรวจพบ (AI Incident & Behavior Summary)</h4>
           <div style="margin:0;font-size:12.5px;line-height:1.55;color:#1e293b;background:#f8fafc;padding:10px 12px;border-radius:8px;border:1px solid #e2e8f0;word-break:break-word;">
-            <div style="margin-bottom:6px;"><strong>สรุปเหตุการณ์:</strong> ${an.ai_summary}</div>
-            <div><strong>การวิเคราะห์พฤติกรรม:</strong> ${an.behavior_analysis}</div>
+            <div style="margin-bottom:6px;"><strong>สรุปเหตุการณ์:</strong> ${escapeHtml(an.ai_summary)}</div>
+            <div><strong>การวิเคราะห์พฤติกรรม:</strong> ${escapeHtml(an.behavior_analysis)}</div>
           </div>
         </div>
 
         <div style="margin-bottom:10px;">
           <h4 style="margin:0 0 4px 0;font-size:13.5px;color:#0f172a;">เหตุผลประกอบระดับความเสี่ยง และผลการตรวจ IOC</h4>
-          <p style="margin:0 0 4px 0;font-size:12.5px;line-height:1.5;color:#334155;word-break:break-word;">${an.risk_justification}</p>
+          <p style="margin:0 0 4px 0;font-size:12.5px;line-height:1.5;color:#334155;word-break:break-word;">${escapeHtml(an.risk_justification)}</p>
           <ul style="margin:4px 0 0 18px;padding:0;font-size:12px;color:#334155;">${iocList}</ul>
         </div>
 
@@ -316,17 +360,23 @@ export function exportPrintableRemediationReport(
           </table>
         </div>
 
-        <div style="background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:10px 12px;font-size:12.5px;word-break:break-word;">
-          <strong style="color:#065f46;">บันทึกการอนุมัติโดยผู้ตรวจสอบ (Analyst Approval & Audit Record):</strong><br/>
+        <div style="margin-bottom:12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;">
+          <h4 style="margin:0 0 4px 0;font-size:12.5px;color:#0f172a;">หลักฐานอ้างอิงที่ตรวจสอบย้อนกลับได้ (Traceable Evidence Citations & Raw Log)</h4>
+          <ul style="margin:0 0 6px 16px;padding:0;color:#334155;">${citationsList}</ul>
+          <pre style="margin:0;padding:8px;background:#0f172a;color:#e2e8f0;border-radius:6px;font-size:11px;white-space:pre-wrap;word-break:break-word;">${escapeHtml(a.raw_log)}</pre>
+        </div>
+
+        <div style="background:${latestAudit ? '#f0fdf4' : '#fffbeb'};border:1px solid ${latestAudit ? '#86efac' : '#fcd34d'};border-radius:8px;padding:10px 12px;font-size:12.5px;word-break:break-word;">
+          <strong style="color:${latestAudit ? '#065f46' : '#92400e'};">บันทึกการอนุมัติโดยผู้ตรวจสอบ (Analyst Approval & Audit Record):</strong><br/>
           ${
             latestAudit
-              ? `<span><strong>ผู้ดำเนินการ:</strong> ${latestAudit.analyst_name} | <strong>การตัดสินใจ:</strong> ${latestAudit.action} (${
+              ? `<span><strong>ผู้ดำเนินการ:</strong> ${escapeHtml(latestAudit.analyst_name)} | <strong>การตัดสินใจ:</strong> ${escapeHtml(latestAudit.action)} (${escapeHtml(
                   STATUS_THAI_LABEL[latestAudit.new_status] || latestAudit.new_status
-                }) | <strong>เวลา:</strong> ${formatThaiDateTime(
+                )}) | <strong>เวลา:</strong> ${escapeHtml(formatThaiDateTime(
                   latestAudit.created_at
-                )}</span><br/>
-                 <span><strong>ความคิดเห็น/สั่งการเพิ่มเติม:</strong> ${latestAudit.comment}</span>`
-              : `<span>สถานะปัจจุบัน: ${statusLabel} (ใช้แนวทางแก้ไขมาตรฐานตามคำแนะนำของระบบ)</span>`
+                ))}</span><br/>
+                 <span><strong>ความคิดเห็น/สั่งการเพิ่มเติม:</strong> ${escapeHtml(latestAudit.comment)}</span>`
+              : `<span>สถานะปัจจุบัน: ${escapeHtml(statusLabel)} — รายงานนี้รอการยืนยันจาก SOC Analyst (Human-in-the-Loop Review Pending)</span>`
           }
         </div>
       </div>`;
@@ -421,7 +471,10 @@ export function exportPrintableRemediationReport(
         <div style="font-size:11px;font-weight:800;color:#059669;letter-spacing:0.8px;text-transform:uppercase;">
           SentinelAI — SOC Intelligence & Incident Remediation Report
         </div>
-        <h1 style="margin:2px 0 0 0;font-size:20px;font-weight:800;color:#0f172a;">${reportTitle}</h1>
+        <h1 style="margin:2px 0 4px 0;font-size:20px;font-weight:800;color:#0f172a;">${escapeHtml(reportTitle)}</h1>
+        <div style="font-size:11px;font-weight:700;color:#1e293b;background:#ecfdf5;border:1px solid #6ee7b7;display:inline-block;padding:2px 8px;border-radius:6px;">
+          Standard: Every Report Must Be Evidence-Based, Traceable, and Analyst-Reviewed
+        </div>
       </div>
       <div style="text-align:right;font-size:12px;color:#475569;">
         <div><strong>วันที่ออกรายงาน:</strong> ${nowStr}</div>

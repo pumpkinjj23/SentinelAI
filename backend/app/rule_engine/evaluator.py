@@ -236,6 +236,40 @@ def determine_incident_type(
         return "Unauthorized Data Exfiltration"
     if "dns tunneling" in combined or "c2 beacon" in combined or "T1071.004" in mitre_ids:
         return "Command & Control DNS Tunneling"
+    raw_payload = normalized_alert.get("raw_payload") if isinstance(normalized_alert.get("raw_payload"), dict) else {}
+    rule_obj = raw_payload.get("rule") if isinstance(raw_payload.get("rule"), dict) else {}
+    rule_groups = [str(g).lower() for g in (rule_obj.get("groups") or [])] if isinstance(rule_obj.get("groups"), list) else []
+    data_obj = raw_payload.get("data") if isinstance(raw_payload.get("data"), dict) else {}
+    win_obj = data_obj.get("win") if isinstance(data_obj.get("win"), dict) else {}
+    win_system = win_obj.get("system") if isinstance(win_obj.get("system"), dict) else {}
+    win_eventdata = win_obj.get("eventdata") if isinstance(win_obj.get("eventdata"), dict) else {}
+    event_id = str(win_system.get("eventID") or "")
+    rule_id = str(normalized_alert.get("rule_id") or "")
+
+    # Non-attack operational & compliance categories (checked before generic fallbacks)
+    if (
+        isinstance(data_obj.get("sca"), dict)
+        or "sca" in rule_groups
+        or "cis benchmark" in combined
+        or "misconfiguration" in combined
+        or ("firewall logging" in combined and "failed" in combined)
+    ):
+        return "Security Misconfiguration"
+
+    if (
+        event_id == "7040"
+        or rule_id == "61104"
+        or "service start type" in combined
+        or "startup type" in combined
+        or ("demand start" in combined and "auto start" in combined)
+    ):
+        svc = str(win_eventdata.get("param1") or win_eventdata.get("serviceName") or "")
+        if "bits" in svc.lower() or "background intelligent transfer" in svc.lower() or "bits" in combined:
+            return "System Configuration Change (Windows BITS Service Startup)"
+        if svc:
+            return f"System Configuration Change ({svc})"
+        return "System Configuration Change"
+
     if "sudo" in desc or "privilege" in desc:
         return "Unauthorized Privilege Escalation"
     if "port scan" in combined or "enumeration" in combined or "T1046" in mitre_ids:

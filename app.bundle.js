@@ -25167,9 +25167,17 @@ const ReportsPage = ({ summary, alerts, onFinishAndClearTemp, onSelectAlert, }) 
                             react_1.default.createElement(SeverityBadge_1.StatusBadge, { status: a.status }),
                             react_1.default.createElement("span", { className: "text-xs font-mono text-slate-600 dark:text-slate-300" },
                                 "Host: ",
-                                react_1.default.createElement("strong", null, a.hostname),
-                                " \u00B7 IP: ",
-                                react_1.default.createElement("strong", null, a.src_ip || 'internal'),
+                                react_1.default.createElement("strong", null, a.hostname || 'unknown-host'),
+                                " \u00B7 Rule: ",
+                                react_1.default.createElement("strong", null,
+                                    "#",
+                                    a.rule_id || 'N/A'),
+                                " (Lv ",
+                                a.rule_level,
+                                ") \u00B7 ",
+                                a.src_ip ? react_1.default.createElement(react_1.default.Fragment, null,
+                                    "IP: ",
+                                    react_1.default.createElement("strong", null, a.src_ip)) : react_1.default.createElement("span", null, "Endpoint Log"),
                                 " \u00B7 Score: ",
                                 react_1.default.createElement("strong", null,
                                     an.risk_score,
@@ -27072,28 +27080,94 @@ const KNOWN_IOC_INTEL = {
         details: 'Confirmed Ransomware payload that deletes Volume Shadow Copies and encrypts network shares.',
     },
 };
-function buildAlertFromPayload(raw, idNum) {
+function isPrivateOrLoopbackIp(ip) {
+    if (!ip)
+        return false;
+    if (ip.startsWith('10.') ||
+        ip.startsWith('192.168.') ||
+        ip.startsWith('127.') ||
+        ip === '::1' ||
+        ip.toLowerCase() === 'localhost') {
+        return true;
+    }
+    if (ip.startsWith('172.')) {
+        const second = Number(ip.split('.')[1]);
+        return Number.isFinite(second) && second >= 16 && second <= 31;
+    }
+    return false;
+}
+function buildAlertFromPayload(rawInput, idNum) {
+    const outerId = rawInput._id ? String(rawInput._id) : undefined;
+    const raw = rawInput._source && typeof rawInput._source === 'object' && !rawInput.rule && !rawInput.agent
+        ? { ...rawInput._source }
+        : rawInput;
     const ruleObj = raw.rule || {};
     const agentObj = raw.agent || {};
     const dataObj = raw.data || {};
-    const description = String(ruleObj.description || raw.description || raw.message || 'Security Event Detected').trim();
-    const ruleId = String(ruleObj.id || raw.rule_id || '1001');
-    const rawLevel = Number(ruleObj.level ?? raw.rule_level ?? 8);
-    const ruleLevel = Math.max(0, Math.min(16, Number.isFinite(rawLevel) ? rawLevel : 8));
-    const hostname = String(agentObj.name || raw.hostname || dataObj.hostname || 'soc-host-01');
-    const srcIp = String(dataObj.srcip || dataObj.src_ip || raw.src_ip || agentObj.ip || '10.20.1.10');
-    const dstIp = String(dataObj.dstip || dataObj.dst_ip || raw.dst_ip || agentObj.ip || '10.20.1.15');
-    const username = String(dataObj.srcuser || raw.username || 'root');
-    const processName = String(dataObj.process || raw.process_name || 'system');
-    const commandLine = String(dataObj.command_line || dataObj.url || raw.command_line || '');
-    const domain = String(dataObj.domain || raw.domain || '');
-    const fileHash = String(dataObj.file_hash || raw.file_hash || '');
-    const rawLog = String(raw.full_log || raw.raw_log || description);
+    const winObj = dataObj.win || {};
+    const winSystem = winObj.system || {};
+    const winEventdata = winObj.eventdata || {};
+    const scaObj = dataObj.sca || {};
+    const scaCheck = scaObj.check || {};
+    const description = String(ruleObj.description || scaCheck.title || raw.description || raw.message || raw.title || 'Security Event Detected').trim();
+    const ruleId = String(ruleObj.id || raw.rule_id || 'N/A');
+    const parsedLevel = Number(ruleObj.level ?? raw.rule_level);
+    const ruleLevel = Number.isFinite(parsedLevel) ? Math.max(0, Math.min(16, parsedLevel)) : 0;
+    const hostname = String(winSystem.computer || raw.hostname || dataObj.hostname || agentObj.name || 'unknown-host').trim();
+    // Never copy agent.ip (e.g. 127.0.0.1) into src_ip/dst_ip: agent.ip identifies the Wazuh agent transport only.
+    const srcIpRaw = dataObj.srcip || dataObj.src_ip || winEventdata.ipAddress || raw.src_ip || raw.srcip;
+    const dstIpRaw = dataObj.dstip || dataObj.dst_ip || raw.dst_ip || raw.dstip;
+    const srcIp = srcIpRaw ? String(srcIpRaw).trim() : undefined;
+    const dstIp = dstIpRaw ? String(dstIpRaw).trim() : undefined;
+    const usernameRaw = dataObj.srcuser ||
+        dataObj.dstuser ||
+        winEventdata.targetUserName ||
+        winEventdata.subjectUserName ||
+        raw.username ||
+        raw.user;
+    const username = usernameRaw ? String(usernameRaw).trim() : undefined;
+    const processRaw = dataObj.process || winEventdata.image || raw.process_name || raw.process;
+    const processName = processRaw ? String(processRaw).trim() : undefined;
+    const commandLineRaw = dataObj.command_line || winEventdata.commandLine || dataObj.url || raw.command_line;
+    const commandLine = commandLineRaw ? String(commandLineRaw).trim() : undefined;
+    const domain = dataObj.domain || raw.domain ? String(dataObj.domain || raw.domain).trim() : undefined;
+    const fileHash = dataObj.file_hash || raw.file_hash ? String(dataObj.file_hash || raw.file_hash).trim() : undefined;
+    const eventId = winSystem.eventID ? String(winSystem.eventID).trim() : undefined;
+    const protocol = String(dataObj.protocol || raw.protocol || winSystem.channel || (srcIp || dstIp ? 'TCP' : 'Host Log'));
+    let rawLog = raw.full_log || raw.raw_log ? String(raw.full_log || raw.raw_log) : '';
+    if (!rawLog && Object.keys(winSystem).length > 0) {
+        const winParts = [
+            winSystem.computer ? `Computer=${winSystem.computer}` : '',
+            winSystem.eventID ? `EventID=${winSystem.eventID}` : '',
+            winSystem.channel ? `Channel=${winSystem.channel}` : '',
+            winSystem.severityValue ? `Severity=${winSystem.severityValue}` : '',
+            winEventdata.param1 || winEventdata.serviceName
+                ? `Service=${winEventdata.param1 || winEventdata.serviceName}`
+                : '',
+            winEventdata.param2 ? `PreviousStart=${winEventdata.param2}` : '',
+            winEventdata.param3 ? `NewStart=${winEventdata.param3}` : '',
+        ].filter(Boolean);
+        rawLog = winParts.length > 0 ? `${description} (${winParts.join(', ')})` : description;
+    }
+    else if (!rawLog && Object.keys(scaObj).length > 0) {
+        const scaParts = [
+            scaObj.policy ? `Policy=${scaObj.policy}` : '',
+            scaCheck.title ? `Check=${scaCheck.title}` : '',
+            scaCheck.result ? `Result=${scaCheck.result}` : '',
+        ].filter(Boolean);
+        rawLog = scaParts.length > 0 ? `${description} (${scaParts.join(', ')})` : description;
+    }
+    if (!rawLog) {
+        rawLog = description;
+    }
     const source = String(raw.source || 'Wazuh');
-    const externalId = String(raw.id || raw.alert_id || `EVT-${idNum}`);
-    const ts = String(raw.timestamp || new Date().toISOString());
-    const combined = `${description} ${commandLine} ${rawLog}`.toLowerCase();
-    // IOC Enrichment
+    const externalId = String(raw.id || raw.alert_id || outerId || `EVT-${idNum}`);
+    const ts = String(raw.timestamp || raw['@timestamp'] || new Date().toISOString());
+    const combined = `${description} ${commandLine || ''} ${rawLog}`.toLowerCase();
+    const ruleGroups = Array.isArray(ruleObj.groups)
+        ? ruleObj.groups.map((g) => String(g).toLowerCase())
+        : [];
+    // IOC Enrichment (only from real network/host indicators, never fabricated from agent.ip)
     const iocs = [];
     for (const candidate of [srcIp, dstIp, domain, fileHash]) {
         if (!candidate)
@@ -27112,20 +27186,46 @@ function buildAlertFromPayload(raw, idNum) {
         }
     }
     if (iocs.length === 0 && srcIp) {
+        const internal = isPrivateOrLoopbackIp(srcIp);
         iocs.push({
             indicator_type: 'ip',
             value: srcIp,
-            reputation: srcIp.startsWith('10.') || srcIp.startsWith('192.168.') ? 'INTERNAL' : 'SUSPICIOUS',
-            confidence_score: srcIp.startsWith('10.') ? 10 : 65,
+            reputation: internal ? 'INTERNAL' : 'SUSPICIOUS',
+            confidence_score: internal ? 10 : 65,
             source: 'Internal Asset & Heuristic Feed',
             tags: ['network-telemetry'],
             details: `Observed network traffic originating from ${srcIp}.`,
         });
     }
-    // MITRE Mapping
+    // MITRE Mapping (only from explicit Wazuh rule.mitre STIX tags or verified behavioral indicators)
     const mitre = [];
+    const addedMitre = new Set();
+    const mitreObj = ruleObj.mitre || {};
+    const explicitIdsRaw = Array.isArray(mitreObj.id)
+        ? mitreObj.id
+        : typeof mitreObj.id === 'string'
+            ? [mitreObj.id]
+            : [];
+    for (const rawTid of explicitIdsRaw) {
+        const tid = String(rawTid).trim().toUpperCase();
+        const kb = MITRE_KB[tid];
+        if (kb && !addedMitre.has(tid)) {
+            addedMitre.add(tid);
+            mitre.push({
+                technique_id: tid,
+                name: kb.name,
+                tactic: kb.tactic,
+                confidence: 'HIGH',
+                evidence: `Wazuh Rule #${ruleId} explicitly tagged ${tid} (${kb.name}).`,
+                url: kb.url,
+            });
+        }
+    }
     for (const [tid, kb] of Object.entries(MITRE_KB)) {
+        if (addedMitre.has(tid))
+            continue;
         if (kb.kw.some((k) => combined.includes(k))) {
+            addedMitre.add(tid);
             mitre.push({
                 technique_id: tid,
                 name: kb.name,
@@ -27138,17 +27238,19 @@ function buildAlertFromPayload(raw, idNum) {
     }
     if (mitre.length === 0) {
         mitre.push({
-            technique_id: 'T1078',
-            name: 'Valid Accounts / General Security Telemetry',
-            tactic: 'Initial Access / Defense Evasion',
-            confidence: 'MEDIUM',
-            evidence: `อ้างอิงจาก Wazuh Rule #${ruleId} บนเครื่อง ${hostname}`,
-            url: 'https://attack.mitre.org/techniques/T1078/',
+            technique_id: 'UNMAPPED',
+            name: 'ไม่สามารถระบุ Technique ได้อย่างมั่นใจ (Insufficient Evidence)',
+            tactic: 'Unclassified / General Telemetry',
+            confidence: 'LOW',
+            evidence: 'หลักฐานใน Event Log ไม่เพียงพอสำหรับการจับคู่ MITRE ATT&CK Technique อย่างแม่นยำ (ระบบไม่บังคับจับคู่หากไม่มีหลักฐานชัดเจน)',
+            url: 'https://attack.mitre.org/',
         });
     }
     // Deterministic Risk Scoring (0 - 100)
     const breakdown = [];
-    let score = Math.min(42, Math.round((Math.min(ruleLevel, 15) / 15) * 42) + (ruleLevel === 16 ? 2 : 0));
+    let score = ruleLevel === 0
+        ? 0
+        : Math.min(42, Math.round((Math.min(ruleLevel, 15) / 15) * 42) + (ruleLevel === 16 ? 2 : 0));
     breakdown.push({
         factor: `SIEM Rule Level (${ruleLevel}/16)`,
         points: score,
@@ -27164,13 +27266,16 @@ function buildAlertFromPayload(raw, idNum) {
             reason: `Verified Threat Intelligence flagged malicious indicator(s): ${malIocs.map((i) => i.value).join(', ')}`,
         });
     }
-    const mitrePts = combined.includes('ransomware') || combined.includes('delete shadows') ? 22 : 18;
-    score += mitrePts;
-    breakdown.push({
-        factor: 'MITRE ATT&CK Tactic Severity',
-        points: mitrePts,
-        reason: `Mapped with verified log evidence to: ${mitre.map((m) => m.technique_id).join(', ')}`,
-    });
+    const mappedMitre = mitre.filter((m) => m.technique_id !== 'UNMAPPED');
+    if (mappedMitre.length > 0) {
+        const mitrePts = combined.includes('ransomware') || combined.includes('delete shadows') ? 22 : 18;
+        score += mitrePts;
+        breakdown.push({
+            factor: 'MITRE ATT&CK Tactic Severity',
+            points: mitrePts,
+            reason: `Mapped with verified log evidence to: ${mappedMitre.map((m) => m.technique_id).join(', ')}`,
+        });
+    }
     if (['-enc', 'delete shadows', '/etc/shadow', 'union select', 'lsass', 'psexesvc'].some((s) => combined.includes(s))) {
         score += 10;
         breakdown.push({
@@ -27187,10 +27292,33 @@ function buildAlertFromPayload(raw, idNum) {
             reason: 'Service account executed sudo to access root-only credential store (/etc/shadow).',
         });
     }
-    const finalScore = Math.max(5, Math.min(100, score));
+    const finalScore = Math.max(ruleLevel === 0 ? 0 : 5, Math.min(100, score));
     const severity = finalScore >= 85 ? 'CRITICAL' : finalScore >= 70 ? 'HIGH' : finalScore >= 45 ? 'MEDIUM' : 'LOW';
     let incidentType = 'General Security Event';
-    if (combined.includes('/etc/shadow'))
+    if (Object.keys(scaObj).length > 0 ||
+        ruleGroups.includes('sca') ||
+        combined.includes('cis benchmark') ||
+        combined.includes('misconfiguration') ||
+        (combined.includes('firewall logging') && combined.includes('failed'))) {
+        incidentType = 'Security Misconfiguration';
+    }
+    else if (eventId === '7040' ||
+        ruleId === '61104' ||
+        combined.includes('service start type') ||
+        combined.includes('startup type') ||
+        (combined.includes('demand start') && combined.includes('auto start'))) {
+        const svc = String(winEventdata.param1 || winEventdata.serviceName || '');
+        if (svc.toLowerCase().includes('bits') || svc.toLowerCase().includes('background intelligent transfer') || combined.includes('bits')) {
+            incidentType = 'System Configuration Change (Windows BITS Service Startup)';
+        }
+        else if (svc) {
+            incidentType = `System Configuration Change (${svc})`;
+        }
+        else {
+            incidentType = 'System Configuration Change';
+        }
+    }
+    else if (combined.includes('/etc/shadow'))
         incidentType = 'Unauthorized Privilege Escalation';
     else if (combined.includes('ransomware') || combined.includes('delete shadows'))
         incidentType = 'Ransomware & Recovery Inhibition';
@@ -27202,6 +27330,89 @@ function buildAlertFromPayload(raw, idNum) {
         incidentType = 'Web Application Exploit (SQL Injection)';
     else if (combined.includes('brute force') || combined.includes('failed password'))
         incidentType = 'Brute Force Authentication Attack';
+    else if (mappedMitre.length > 0)
+        incidentType = `${mappedMitre[0].tactic}: ${mappedMitre[0].name}`;
+    const agentName = agentObj.name ? String(agentObj.name) : hostname;
+    const agentId = agentObj.id ? String(agentObj.id) : 'N/A';
+    const agentIp = agentObj.ip ? String(agentObj.ip) : undefined;
+    const userLabel = username || 'ไม่ระบุบัญชีผู้ใช้';
+    const contextSpan = srcIp || dstIp
+        ? `Source IP: ${srcIp || 'N/A'} -> Destination IP: ${dstIp || 'N/A'}, ผู้ใช้: ${userLabel}`
+        : `Agent: ${agentName} (#${agentId}${agentIp ? `, Agent IP: ${agentIp}` : ''})${eventId ? `, Event ID: ${eventId}` : ''}, Rule #${ruleId} Level ${ruleLevel}`;
+    const citations = [
+        `[Raw Log Evidence] Host '${hostname}' (Rule #${ruleId}, Level ${ruleLevel}): ${rawLog}`,
+    ];
+    if (agentObj.name || agentObj.id || agentIp) {
+        citations.push(`[Agent Metadata] Agent='${agentName}' (ID: ${agentId}, Agent IP: ${agentIp || 'N/A'})`);
+    }
+    if (Object.keys(winSystem).length > 0) {
+        const svc = winEventdata.param1 || winEventdata.serviceName;
+        const transition = winEventdata.param2 || winEventdata.param3
+            ? `, Transition: ${winEventdata.param2 || 'N/A'} -> ${winEventdata.param3 || 'N/A'}`
+            : '';
+        citations.push(`[Windows Event Telemetry] Computer='${winSystem.computer || hostname}', EventID=${eventId || 'N/A'}, Channel=${winSystem.channel || 'N/A'}${svc ? `, Service='${svc}'` : ''}${transition}`);
+    }
+    if (Object.keys(scaObj).length > 0) {
+        citations.push(`[Wazuh SCA Compliance] Policy='${scaObj.policy || 'N/A'}', Check='${scaCheck.title || 'N/A'}', Result='${scaCheck.result || 'N/A'}'`);
+    }
+    citations.push(`[MITRE ATT&CK STIX] ${mitre.map((m) => `${m.technique_id} (${m.name})`).join(', ')}`);
+    let behaviorAnalysis = '';
+    let recommendations = [];
+    if (incidentType.startsWith('System Configuration Change') || eventId === '7040' || ruleId === '61104') {
+        const svcName = String(winEventdata.param1 || winEventdata.serviceName || 'Windows Service');
+        const prevStart = String(winEventdata.param2 || 'N/A');
+        const newStart = String(winEventdata.param3 || 'N/A');
+        const agentIpNote = agentIp && isPrivateOrLoopbackIp(agentIp)
+            ? ` ทั้งนี้ agent.ip = ${agentIp} เป็นข้อมูลการตั้งค่าของ Agent บนเครื่อง ไม่ควรนำไปตีความว่าเป็น Source IP ของการโจมตี`
+            : '';
+        behaviorAnalysis =
+            `เหตุการณ์เปลี่ยนแปลงการตั้งค่าการทำงานของบริการ Windows (Event ID ${eventId || '7040'}, Rule #${ruleId}, Level ${ruleLevel}) ` +
+                `บนเครื่อง '${hostname}' (Agent '${agentName}', ID ${agentId}): บริการ '${svcName}' ถูกเปลี่ยน Startup Type จาก '${prevStart}' เป็น '${newStart}'. ` +
+                `เหตุการณ์นี้ยังไม่ได้ยืนยันว่าเป็นการโจมตี เพราะอาจเกิดจาก Windows Update, การติดตั้งซอฟต์แวร์ หรือการปรับแต่งของผู้ดูแลระบบ ` +
+                `อย่างไรก็ดีควรตรวจสอบหากไม่ได้อยู่ในแผนงาน เนื่องจากบริการระบบอย่าง BITS อาจถูกนำไปใช้ดาวน์โหลดไฟล์หรือคงสถานะ Persistence ได้` +
+                agentIpNote;
+        recommendations = [
+            `1. ตรวจสอบกับผู้ดูแลระบบหรือ Change Request / ตาราง Windows Update บนเครื่อง '${hostname}' ว่ามีการปรับค่า '${svcName}' (${prevStart} -> ${newStart}) ตามแผนหรือไม่`,
+            `2. ตรวจสอบ Process Creation / Parent Process รอบเวลาเกิดเหตุ ว่ามีคำสั่ง sc config, Set-Service หรือ Registry Modification ที่ผิดปกติหรือไม่`,
+            `3. ตรวจสอบคิวงานและปลายทางของบริการ (เช่น bitsadmin /list /allusers หากเป็น BITS) ว่าไม่มีการเชื่อมต่อดาวน์โหลดไฟล์จากภายนอกที่ไม่รู้จัก`,
+            `4. ยังไม่ควรกำหนด MITRE ATT&CK Technique แบบบังคับจาก Alert เดียวนี้ (คงสถานะ UNMAPPED) และตรวจสอบการตั้งค่า agent.ip (${agentIp || 'N/A'}) ให้ตรงกับความจริง`,
+        ];
+    }
+    else if (incidentType === 'Security Misconfiguration') {
+        const policyName = String(scaObj.policy || 'Security Configuration Assessment');
+        const checkTitle = String(scaCheck.title || description);
+        const checkResult = String(scaCheck.result || 'failed');
+        behaviorAnalysis =
+            `ตรวจพบการไม่ผ่านเกณฑ์ความปลอดภัย (Compliance / Hardening Gap) บนเครื่อง '${hostname}' ภายใต้นโยบาย '${policyName}': ` +
+                `รายการ '${checkTitle}' (ผลตรวจ: ${checkResult}) ไม่ได้เกิดจากการโจมตีภายนอกโดยตรง แต่ควรแก้ไขเพื่อยกระดับความปลอดภัยและการเก็บ Log`;
+        recommendations = [
+            `1. ตรวจสอบค่า Policy / GPO หรือ Baseline Configuration บนเครื่อง '${hostname}' ตามเกณฑ์ ${policyName}`,
+            `2. ดำเนินการแก้ไขคอนฟิกรายการ '${checkTitle}' ให้ตรงตามมาตรฐานความปลอดภัย`,
+            `3. สั่งรัน Wazuh SCA Scan ซ้ำเพื่อยืนยันว่าผลตรวจเปลี่ยนเป็น passed`,
+            `4. บันทึกผลการปรับปรุงหรือข้อยกเว้นลงใน Audit Trail ของทีม SOC`,
+        ];
+    }
+    else if (malIocs.length > 0 || finalScore >= 45) {
+        behaviorAnalysis = `พบพฤติกรรมต้องสงสัยบนเครื่อง '${hostname}' จากโปรเซส/คำสั่ง '${commandLine || processName || 'system'}' ภายใต้บัญชี '${userLabel}' ที่เชื่อมโยงกับเทคนิค (${mitre
+            .map((m) => m.technique_id)
+            .join(', ')}) ตามหลักฐานใน Log`;
+        recommendations = [
+            `1. [Containment - NIST SP 800-61] ตรวจสอบและจำกัดการเชื่อมต่อของเครื่อง '${hostname}'${srcIp ? ` และ IP ต้นทาง '${srcIp}'` : ''} บน Firewall / EDR`,
+            `2. [Investigation] ตรวจสอบประวัติการรันคำสั่งและ Authentication Logs ของบัญชี '${userLabel}' บนเครื่อง '${hostname}'`,
+            `3. [Eradication] ตรวจสอบและบล็อก Indicator ต้องสงสัย (${[srcIp, domain, fileHash].filter(Boolean).join(' / ') || 'ตามหลักฐานใน Raw Log'}) พร้อมรีเซ็ตสิทธิ์หากพบการละเมิด`,
+            `4. [Recovery & Hardening] ตรวจสอบความสมบูรณ์ของระบบและบันทึกผลใน Session Audit Log`,
+        ];
+    }
+    else {
+        behaviorAnalysis = `เหตุการณ์ระดับความรุนแรง Level ${ruleLevel} บนเครื่อง '${hostname}' (บัญชี: '${userLabel}') โดยไม่พบ IOC อันตรายหรือคำสั่งโจมตีที่ซับซ้อนเพิ่มเติม`;
+        recommendations = [
+            `1. ยืนยันกับเจ้าของระบบหรือตาราง Change Request ว่ากิจกรรมบน '${hostname}' เป็นงานที่ได้รับอนุญาตหรือไม่`,
+            `2. หากเป็นงานบำรุงรักษาตามปกติ สามารถบันทึกเป็น False Positive เพื่อปรับจูน Rule Engine ต่อไป`,
+        ];
+    }
+    const isNonAttackConfig = (incidentType.startsWith('System Configuration Change') || incidentType === 'Security Misconfiguration') &&
+        malIocs.length === 0 &&
+        finalScore < 45;
     const analysis = {
         id: idNum,
         risk_score: finalScore,
@@ -27211,24 +27422,14 @@ function buildAlertFromPayload(raw, idNum) {
         ioc_results: iocs,
         mitre_mapping: mitre,
         ai_provider: 'Built-in Deterministic Evidence AI Engine',
-        ai_summary: `ตรวจพบเหตุการณ์ '${incidentType}' บนเครื่องเป้าหมาย '${hostname}' (Source IP: ${srcIp} -> Destination IP: ${dstIp}, ผู้ใช้: ${username}) โดยระบบตรวจจับ ${source} แจ้งเตือนว่า: ${description}`,
-        behavior_analysis: `พบพฤติกรรมต้องสงสัยบนเครื่อง '${hostname}' จากโปรเซส/คำสั่ง '${commandLine || processName}' ภายใต้บัญชี '${username}' ซึ่งสอดคล้องกับเทคนิค MITRE ATT&CK (${mitre
-            .map((m) => m.technique_id)
-            .join(', ')}) ตามมาตรฐานการวิเคราะห์หลักฐานของ SOC`,
+        ai_summary: `ตรวจพบเหตุการณ์ '${incidentType}' บนเครื่องเป้าหมาย '${hostname}' (${contextSpan}) โดยระบบตรวจจับ ${source} แจ้งเตือนว่า: ${description}`,
+        behavior_analysis: behaviorAnalysis,
         risk_justification: `จัดอยู่ในระดับความเสี่ยง ${severity} (Risk Score: ${finalScore}/100) เนื่องจาก: ${breakdown
-            .map((b) => `${b.factor} (+${b.points} คะแนน)`)
-            .join('; ')}`,
-        evidence_citations: [
-            `[Raw Log Evidence] Host '${hostname}' (Rule #${ruleId}, Level ${ruleLevel}): ${rawLog}`,
-            `[MITRE ATT&CK STIX] ${mitre.map((m) => `${m.technique_id} (${m.name})`).join(', ')}`,
-        ],
-        recommendations: [
-            `1. [Containment - NIST SP 800-61] ตรวจสอบและจำกัดการเชื่อมต่อของเครื่อง '${hostname}' และ IP ต้นทาง '${srcIp}' บน Firewall / EDR`,
-            `2. [Investigation] ตรวจสอบประวัติการรันคำสั่งและ Authentication Logs ของบัญชี '${username}' บนเครื่อง '${hostname}'`,
-            `3. [Eradication] บล็อก Indicator ต้องสงสัย (${srcIp} ${domain ? `/ ${domain}` : ''}) และรีเซ็ตสิทธิ์หากพบการละเมิด`,
-            `4. [Recovery & Hardening] ตรวจสอบความสมบูรณ์ของระบบและบันทึกผลใน Session Audit Log`,
-        ],
-        is_suspicious: finalScore >= 45,
+            .map((b) => `${b.factor} (${b.points >= 0 ? `+${b.points}` : b.points} คะแนน)`)
+            .join('; ')} | เทคนิค MITRE ATT&CK: ${mitre.map((m) => `${m.technique_id} (${m.name})`).join(', ')}`,
+        evidence_citations: citations,
+        recommendations,
+        is_suspicious: isNonAttackConfig ? false : finalScore >= 45,
         requires_analyst_review: true,
         analysis_duration_ms: 8.4,
         analyzed_at: new Date().toISOString(),
@@ -27237,7 +27438,7 @@ function buildAlertFromPayload(raw, idNum) {
         id: idNum,
         alert_code: `ALT-${String(idNum).padStart(4, '0')}`,
         external_id: externalId,
-        dedup_hash: `${ruleId}-${hostname}-${srcIp}-${description}`,
+        dedup_hash: `${ruleId}-${hostname}-${srcIp || ''}-${description}`,
         occurrence_count: 1,
         source,
         timestamp: ts,
@@ -27252,7 +27453,7 @@ function buildAlertFromPayload(raw, idNum) {
         command_line: commandLine,
         domain,
         file_hash: fileHash,
-        protocol: String(dataObj.protocol || raw.protocol || 'TCP'),
+        protocol,
         raw_log: rawLog,
         raw_payload: raw,
         status: 'PENDING_REVIEW',
@@ -27775,23 +27976,51 @@ function exportPrintableRemediationReport(alertsToExport, reportTitle, summary) 
             LOW: { bg: '#d1fae5', text: '#065f46', border: '#10b981' },
         };
         const sevStyle = sevColors[an.severity] || sevColors.LOW;
+        const statusBadgeColors = {
+            APPROVED: { bg: '#d1fae5', text: '#065f46', border: '#10b981' },
+            PENDING_REVIEW: { bg: '#fef3c7', text: '#92400e', border: '#f59e0b' },
+            ESCALATED: { bg: '#f3e8ff', text: '#6b21a8', border: '#a855f7' },
+            FALSE_POSITIVE: { bg: '#f1f5f9', text: '#475569', border: '#94a3b8' },
+            REJECTED: { bg: '#ffe4e6', text: '#9f1239', border: '#fb7185' },
+        };
+        const stBadgeStyle = statusBadgeColors[a.status] || statusBadgeColors.PENDING_REVIEW;
+        const rawPayload = (a.raw_payload || {});
+        const agentObj = rawPayload.agent || {};
+        const dataObj = rawPayload.data || {};
+        const winObj = dataObj.win || {};
+        const winSystem = winObj.system || {};
+        const eventIdStr = winSystem.eventID ? String(winSystem.eventID) : 'N/A';
+        const agentText = agentObj.name
+            ? `${String(agentObj.name)} (ID: ${String(agentObj.id || 'N/A')}${agentObj.ip ? `, Agent IP: ${String(agentObj.ip)}` : ''})`
+            : 'N/A';
         const mitreRows = an.mitre_mapping
-            .map((m) => `
+            .map((m) => {
+            const isUnmapped = m.technique_id === 'UNMAPPED';
+            const badgeStyle = isUnmapped
+                ? 'color:#475569;background:#f1f5f9;'
+                : 'color:#047857;background:#ecfdf5;';
+            return `
           <tr>
-            <td style="padding:6px 10px;border:1px solid #cbd5e1;font-family:monospace;font-weight:800;color:#047857;background:#ecfdf5;white-space:nowrap;">${m.technique_id}</td>
-            <td style="padding:6px 10px;border:1px solid #cbd5e1;font-weight:700;word-break:break-word;">${m.name}</td>
-            <td style="padding:6px 10px;border:1px solid #cbd5e1;word-break:break-word;">${m.tactic}</td>
-            <td style="padding:6px 10px;border:1px solid #cbd5e1;font-size:12px;word-break:break-word;">${m.evidence}</td>
-          </tr>`)
+            <td style="padding:6px 10px;border:1px solid #cbd5e1;font-family:monospace;font-weight:800;${badgeStyle}white-space:nowrap;">${escapeHtml(m.technique_id)}</td>
+            <td style="padding:6px 10px;border:1px solid #cbd5e1;font-weight:700;word-break:break-word;">${escapeHtml(m.name)}</td>
+            <td style="padding:6px 10px;border:1px solid #cbd5e1;word-break:break-word;">${escapeHtml(m.tactic)}</td>
+            <td style="padding:6px 10px;border:1px solid #cbd5e1;font-size:12px;word-break:break-word;">${escapeHtml(m.evidence)}</td>
+          </tr>`;
+        })
             .join('');
         const remediationList = an.recommendations
-            .map((rec) => `<li style="margin-bottom:6px;padding:8px 12px;background:#ecfdf5;border-left:4px solid #059669;border-radius:6px;font-weight:700;color:#064e3b;word-break:break-word;">${rec.replace(/^\d+\.\s*/, '')}</li>`)
+            .map((rec) => `<li style="margin-bottom:6px;padding:8px 12px;background:#ecfdf5;border-left:4px solid #059669;border-radius:6px;font-weight:700;color:#064e3b;word-break:break-word;">${escapeHtml(rec.replace(/^\d+\.\s*/, ''))}</li>`)
             .join('');
         const iocList = an.ioc_results.length > 0
             ? an.ioc_results
-                .map((ioc) => `<li style="margin-bottom:3px;word-break:break-all;"><strong>[${ioc.indicator_type.toUpperCase()}] ${ioc.value}</strong> — สถานะ: <strong>${ioc.reputation} (${ioc.confidence_score}%)</strong> | <span style="word-break:break-word;">${ioc.details}</span></li>`)
+                .map((ioc) => `<li style="margin-bottom:3px;word-break:break-all;"><strong>[${escapeHtml(ioc.indicator_type.toUpperCase())}] ${escapeHtml(ioc.value)}</strong> — สถานะ: <strong>${escapeHtml(ioc.reputation)} (${ioc.confidence_score}%)</strong> | <span style="word-break:break-word;">${escapeHtml(ioc.details)}</span></li>`)
                 .join('')
-            : '<li>ไม่พบ IOC ภายนอก (กิจกรรมภายในเครือข่าย)</li>';
+            : '<li>ไม่พบ IOC ภายนอก (ไม่มีหลักฐานการโจมตีจากเครือข่ายภายนอก)</li>';
+        const citationsList = (an.evidence_citations || []).length > 0
+            ? an.evidence_citations
+                .map((c) => `<li style="margin-bottom:3px;font-family:monospace;font-size:11.5px;word-break:break-word;">${escapeHtml(c)}</li>`)
+                .join('')
+            : `<li style="font-family:monospace;font-size:11.5px;">${escapeHtml(a.raw_log)}</li>`;
         // Note: Do NOT put page-break-inside:avoid on the outer card so it never gets pushed off Page 1!
         // If there are multiple alerts, start subsequent alerts on a new page cleanly.
         const pageBreakRule = index > 0 ? 'page-break-before: always; margin-top: 10px;' : '';
@@ -27800,39 +28029,45 @@ function exportPrintableRemediationReport(alertsToExport, reportTitle, summary) 
         <!-- Top Header Row -->
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;border-bottom:2px solid #e2e8f0;padding-bottom:10px;margin-bottom:12px;">
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;">
-            <span style="display:inline-block;font-family:monospace;font-size:13px;font-weight:800;background:#059669;color:#ffffff;border:1px solid #047857;padding:4px 10px;border-radius:6px;white-space:nowrap;">${a.alert_code}</span>
-            <span style="font-size:16px;font-weight:800;color:#0f172a;word-break:break-word;">${an.incident_type}</span>
+            <span style="display:inline-block;font-family:monospace;font-size:13px;font-weight:800;background:#059669;color:#ffffff;border:1px solid #047857;padding:4px 10px;border-radius:6px;white-space:nowrap;">${escapeHtml(a.alert_code)}</span>
+            <span style="font-size:16px;font-weight:800;color:#0f172a;word-break:break-word;">${escapeHtml(an.incident_type)}</span>
           </div>
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
             <span style="display:inline-block;white-space:nowrap;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:${sevStyle.bg};color:${sevStyle.text};border:1px solid ${sevStyle.border};">
-              Severity: ${an.severity} (${an.risk_score}/100)
+              Severity: ${escapeHtml(an.severity)} (${an.risk_score}/100)
             </span>
-            <span style="display:inline-block;white-space:nowrap;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:#d1fae5;color:#065f46;border:1px solid #10b981;">
-              สถานะ: ${statusLabel}
+            <span style="display:inline-block;white-space:nowrap;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:${stBadgeStyle.bg};color:${stBadgeStyle.text};border:1px solid ${stBadgeStyle.border};">
+              สถานะ: ${escapeHtml(statusLabel)}
             </span>
           </div>
         </div>
 
         <table style="width:100%;table-layout:fixed;border-collapse:collapse;margin-bottom:12px;font-size:12.5px;">
           <tr>
-            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;width:25%;word-break:break-word;"><strong>เครื่องเป้าหมาย (Host):</strong><br/>${a.hostname}</td>
-            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;width:25%;word-break:break-word;"><strong>Source IP:</strong><br/>${a.src_ip || 'N/A'}</td>
-            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;width:25%;word-break:break-word;"><strong>Destination IP:</strong><br/>${a.dst_ip || 'N/A'}</td>
-            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;width:25%;word-break:break-word;"><strong>บัญชีผู้ใช้:</strong><br/>${a.username || 'N/A'}</td>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;width:25%;word-break:break-word;"><strong>เครื่องเป้าหมาย (Host):</strong><br/>${escapeHtml(a.hostname || 'unknown-host')}</td>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;width:25%;word-break:break-word;"><strong>Source IP / Flow:</strong><br/>${escapeHtml(a.src_ip || 'N/A (Host Event)')}</td>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;width:25%;word-break:break-word;"><strong>Destination IP:</strong><br/>${escapeHtml(a.dst_ip || 'N/A')}</td>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;width:25%;word-break:break-word;"><strong>บัญชีผู้ใช้:</strong><br/>${escapeHtml(a.username || 'N/A')}</td>
+          </tr>
+          <tr>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>Rule ID / Level:</strong><br/>#${escapeHtml(a.rule_id || 'N/A')} (Level ${a.rule_level}/16)</td>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>Windows Event ID:</strong><br/>${escapeHtml(eventIdStr)}</td>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>Agent Metadata:</strong><br/>${escapeHtml(agentText)}</td>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>เวลาเกิดเหตุ (Event Time):</strong><br/>${escapeHtml((0, formatDateTime_1.formatThaiDateTime)(a.timestamp))}</td>
           </tr>
         </table>
 
         <div style="margin-bottom:10px;">
           <h4 style="margin:0 0 4px 0;font-size:13.5px;color:#0f172a;">สรุปเหตุการณ์และพฤติกรรมที่ตรวจพบ (AI Incident & Behavior Summary)</h4>
           <div style="margin:0;font-size:12.5px;line-height:1.55;color:#1e293b;background:#f8fafc;padding:10px 12px;border-radius:8px;border:1px solid #e2e8f0;word-break:break-word;">
-            <div style="margin-bottom:6px;"><strong>สรุปเหตุการณ์:</strong> ${an.ai_summary}</div>
-            <div><strong>การวิเคราะห์พฤติกรรม:</strong> ${an.behavior_analysis}</div>
+            <div style="margin-bottom:6px;"><strong>สรุปเหตุการณ์:</strong> ${escapeHtml(an.ai_summary)}</div>
+            <div><strong>การวิเคราะห์พฤติกรรม:</strong> ${escapeHtml(an.behavior_analysis)}</div>
           </div>
         </div>
 
         <div style="margin-bottom:10px;">
           <h4 style="margin:0 0 4px 0;font-size:13.5px;color:#0f172a;">เหตุผลประกอบระดับความเสี่ยง และผลการตรวจ IOC</h4>
-          <p style="margin:0 0 4px 0;font-size:12.5px;line-height:1.5;color:#334155;word-break:break-word;">${an.risk_justification}</p>
+          <p style="margin:0 0 4px 0;font-size:12.5px;line-height:1.5;color:#334155;word-break:break-word;">${escapeHtml(an.risk_justification)}</p>
           <ul style="margin:4px 0 0 18px;padding:0;font-size:12px;color:#334155;">${iocList}</ul>
         </div>
 
@@ -27858,12 +28093,18 @@ function exportPrintableRemediationReport(alertsToExport, reportTitle, summary) 
           </table>
         </div>
 
-        <div style="background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:10px 12px;font-size:12.5px;word-break:break-word;">
-          <strong style="color:#065f46;">บันทึกการอนุมัติโดยผู้ตรวจสอบ (Analyst Approval & Audit Record):</strong><br/>
+        <div style="margin-bottom:12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;">
+          <h4 style="margin:0 0 4px 0;font-size:12.5px;color:#0f172a;">หลักฐานอ้างอิงที่ตรวจสอบย้อนกลับได้ (Traceable Evidence Citations & Raw Log)</h4>
+          <ul style="margin:0 0 6px 16px;padding:0;color:#334155;">${citationsList}</ul>
+          <pre style="margin:0;padding:8px;background:#0f172a;color:#e2e8f0;border-radius:6px;font-size:11px;white-space:pre-wrap;word-break:break-word;">${escapeHtml(a.raw_log)}</pre>
+        </div>
+
+        <div style="background:${latestAudit ? '#f0fdf4' : '#fffbeb'};border:1px solid ${latestAudit ? '#86efac' : '#fcd34d'};border-radius:8px;padding:10px 12px;font-size:12.5px;word-break:break-word;">
+          <strong style="color:${latestAudit ? '#065f46' : '#92400e'};">บันทึกการอนุมัติโดยผู้ตรวจสอบ (Analyst Approval & Audit Record):</strong><br/>
           ${latestAudit
-            ? `<span><strong>ผู้ดำเนินการ:</strong> ${latestAudit.analyst_name} | <strong>การตัดสินใจ:</strong> ${latestAudit.action} (${STATUS_THAI_LABEL[latestAudit.new_status] || latestAudit.new_status}) | <strong>เวลา:</strong> ${(0, formatDateTime_1.formatThaiDateTime)(latestAudit.created_at)}</span><br/>
-                 <span><strong>ความคิดเห็น/สั่งการเพิ่มเติม:</strong> ${latestAudit.comment}</span>`
-            : `<span>สถานะปัจจุบัน: ${statusLabel} (ใช้แนวทางแก้ไขมาตรฐานตามคำแนะนำของระบบ)</span>`}
+            ? `<span><strong>ผู้ดำเนินการ:</strong> ${escapeHtml(latestAudit.analyst_name)} | <strong>การตัดสินใจ:</strong> ${escapeHtml(latestAudit.action)} (${escapeHtml(STATUS_THAI_LABEL[latestAudit.new_status] || latestAudit.new_status)}) | <strong>เวลา:</strong> ${escapeHtml((0, formatDateTime_1.formatThaiDateTime)(latestAudit.created_at))}</span><br/>
+                 <span><strong>ความคิดเห็น/สั่งการเพิ่มเติม:</strong> ${escapeHtml(latestAudit.comment)}</span>`
+            : `<span>สถานะปัจจุบัน: ${escapeHtml(statusLabel)} — รายงานนี้รอการยืนยันจาก SOC Analyst (Human-in-the-Loop Review Pending)</span>`}
         </div>
       </div>`;
     })
@@ -27956,7 +28197,10 @@ function exportPrintableRemediationReport(alertsToExport, reportTitle, summary) 
         <div style="font-size:11px;font-weight:800;color:#059669;letter-spacing:0.8px;text-transform:uppercase;">
           SentinelAI — SOC Intelligence & Incident Remediation Report
         </div>
-        <h1 style="margin:2px 0 0 0;font-size:20px;font-weight:800;color:#0f172a;">${reportTitle}</h1>
+        <h1 style="margin:2px 0 4px 0;font-size:20px;font-weight:800;color:#0f172a;">${escapeHtml(reportTitle)}</h1>
+        <div style="font-size:11px;font-weight:700;color:#1e293b;background:#ecfdf5;border:1px solid #6ee7b7;display:inline-block;padding:2px 8px;border-radius:6px;">
+          Standard: Every Report Must Be Evidence-Based, Traceable, and Analyst-Reviewed
+        </div>
       </div>
       <div style="text-align:right;font-size:12px;color:#475569;">
         <div><strong>วันที่ออกรายงาน:</strong> ${nowStr}</div>

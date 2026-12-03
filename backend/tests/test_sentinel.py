@@ -1079,6 +1079,105 @@ def test_tc18_temporary_session_token_isolation_expiration_and_upload_guards(mon
         db.close()
 
 
+def test_tc19_windows_event_7040_and_sca_misconfiguration_evidence():
+    """
+    TC19: ตรวจสอบการ Parse และการวิเคราะห์ Wazuh Windows Event ID 7040 (BITS) และ SCA Misconfiguration:
+    - ดึง data.win.system.computer เป็น hostname และไม่ใช้ agent.ip (เช่น 127.0.0.1) เป็น src_ip/dst_ip
+    - แยกแยะ Event การเปลี่ยนแปลงการตั้งค่า / Compliance ออกจากเหตุโจมตีจริง (LOW, UNMAPPED, non-suspicious)
+    - รองรับ _source wrapper และรายงานต้องมีมาตรฐาน Traceable & Evidence-Based
+    """
+    bits_payload = {
+        "_id": "wazuh-bits-7040-01",
+        "_source": {
+            "timestamp": "2026-12-03T14:39:57.123+0700",
+            "agent": {"id": "002", "name": "win-endpoint", "ip": "127.0.0.1"},
+            "rule": {
+                "id": "61104",
+                "level": 3,
+                "description": "Windows service start type changed",
+                "groups": ["windows", "windows_system"],
+            },
+            "data": {
+                "win": {
+                    "system": {
+                        "computer": "LAPTOP-AHQD2T1A",
+                        "eventID": "7040",
+                        "channel": "System",
+                        "severityValue": "INFORMATION",
+                    },
+                    "eventdata": {
+                        "param1": "Background Intelligent Transfer Service",
+                        "param2": "demand start",
+                        "param3": "auto start",
+                        "serviceName": "BITS",
+                    },
+                }
+            },
+        },
+    }
+
+    resp = client.post("/api/alerts/ingest/json", json=bits_payload)
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["ingested_count"] == 1
+    alert = data["alerts"][0]
+    assert alert["hostname"] == "LAPTOP-AHQD2T1A"
+    assert alert["rule_id"] == "61104"
+    assert alert["rule_level"] == 3
+    assert alert["src_ip"] is None
+    assert alert["dst_ip"] is None
+
+    analysis = alert["analysis"]
+    assert analysis["severity"] == "LOW"
+    assert analysis["risk_score"] < 20
+    assert analysis["incident_type"] == "System Configuration Change (Windows BITS Service Startup)"
+    assert analysis["is_suspicious"] is False
+    assert len(analysis["mitre_mapping"]) == 1
+    assert analysis["mitre_mapping"][0]["technique_id"] == "UNMAPPED"
+    assert all(ioc["value"] != "127.0.0.1" for ioc in analysis["ioc_results"])
+    assert "127.0.0.1" in analysis["behavior_analysis"]
+    assert any("EventID=7040" in c for c in analysis["evidence_citations"])
+
+    rep = client.get(f"/api/alerts/{alert['id']}/report")
+    assert rep.status_code == 200
+    rep_md = rep.json()["markdown"]
+    assert "Every Report Must Be Evidence-Based, Traceable, and Analyst-Reviewed" in rep_md
+    assert "LAPTOP-AHQD2T1A" in rep_md
+    assert "61104" in rep_md
+    assert "7040" in rep_md
+
+    # Verify Wazuh SCA CIS Benchmark Failed classification
+    sca_payload = {
+        "id": "wazuh-sca-01",
+        "timestamp": "2026-12-03T14:41:00+0700",
+        "agent": {"id": "002", "name": "win-endpoint", "ip": "127.0.0.1"},
+        "rule": {
+            "id": "19005",
+            "level": 5,
+            "description": "SCA summary: CIS Microsoft Windows 11 Enterprise Benchmark: Firewall Domain Logging Failed",
+            "groups": ["sca"],
+        },
+        "data": {
+            "sca": {
+                "policy": "CIS Microsoft Windows 11 Enterprise Benchmark",
+                "check": {
+                    "id": "26012",
+                    "title": "Ensure Windows Firewall Domain: Logging: Log dropped packets is set to Yes",
+                    "result": "failed",
+                },
+            }
+        },
+    }
+    sca_resp = client.post("/api/alerts/ingest/json", json=sca_payload)
+    assert sca_resp.status_code == 200
+    sca_alert = sca_resp.json()["alerts"][0]
+    assert sca_alert["src_ip"] is None
+    assert sca_alert["analysis"]["incident_type"] == "Security Misconfiguration"
+    assert sca_alert["analysis"]["severity"] == "LOW"
+    assert sca_alert["analysis"]["is_suspicious"] is False
+    assert sca_alert["analysis"]["mitre_mapping"][0]["technique_id"] == "UNMAPPED"
+
+
 
 
 

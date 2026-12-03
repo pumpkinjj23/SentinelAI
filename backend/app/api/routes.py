@@ -1773,12 +1773,31 @@ def generate_incident_report(
         else "- Pending SOC Analyst Review (No human decision recorded yet)"
     )
 
+    raw_payload = alert.raw_payload if isinstance(alert.raw_payload, dict) else {}
+    agent_obj = raw_payload.get("agent") if isinstance(raw_payload.get("agent"), dict) else {}
+    data_obj = raw_payload.get("data") if isinstance(raw_payload.get("data"), dict) else {}
+    win_system = (data_obj.get("win") or {}).get("system") if isinstance(data_obj.get("win"), dict) else {}
+    agent_label = (
+        f"{agent_obj.get('name')} (ID: {agent_obj.get('id') or 'N/A'}, Agent IP: {agent_obj.get('ip') or 'N/A'})"
+        if agent_obj
+        else "N/A"
+    )
+    event_id_label = str(win_system.get("eventID") or "N/A") if isinstance(win_system, dict) else "N/A"
+    network_flow_label = (
+        f"`{alert.src_ip or 'N/A'}` -> `{alert.dst_ip or 'N/A'}` ({alert.protocol or 'N/A'})"
+        if (alert.src_ip or alert.dst_ip)
+        else f"Endpoint Telemetry Only (`{alert.protocol or 'Host Log'}`)"
+    )
+
     markdown_report = f"""# SentinelAI Security Incident Triage Report
+> **Report Standard:** Every Report Must Be Evidence-Based, Traceable, and Analyst-Reviewed
+
 **Alert Code:** `{alert.alert_code}` | **External ID:** `{alert.external_id or 'N/A'}`
 **Current Status:** `{alert.status}` | **Source:** `{alert.source}`
+**Rule ID / Level:** `#{alert.rule_id}` (`Level {alert.rule_level}/16`) | **Windows Event ID:** `{event_id_label}`
 **Event Timestamp:** `{alert.timestamp.isoformat()}`
-**Target Host:** `{alert.hostname}` | **User:** `{alert.username or 'N/A'}`
-**Network Flow:** `{alert.src_ip or 'N/A'}` -> `{alert.dst_ip or 'N/A'}` ({alert.protocol or 'N/A'})
+**Target Host:** `{alert.hostname}` | **Agent:** `{agent_label}` | **User:** `{alert.username or 'N/A'}`
+**Network Flow:** {network_flow_label}
 
 ---
 
