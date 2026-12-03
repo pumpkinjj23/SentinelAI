@@ -117,8 +117,18 @@ export const AlertDetailPage: React.FC<AlertDetailPageProps> = ({
             </h2>
             <SeverityBadge severity={an.severity} />
             <StatusBadge status={activeAlert.status} />
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/40 whitespace-nowrap">
-              AI Analysis: {reanalyzing ? 'Processing...' : 'Completed'}
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold border whitespace-nowrap ${
+                /^(openai|gemini|ollama):/i.test(an.ai_provider || '')
+                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/40'
+                  : 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-400/40'
+              }`}
+            >
+              {reanalyzing
+                ? 'AI Analysis: Processing...'
+                : /^(openai|gemini|ollama):/i.test(an.ai_provider || '')
+                  ? `Live LLM: ${an.ai_provider}`
+                  : `Deterministic Fallback (Non-LLM): ${an.ai_provider || 'mock-evidence-engine'}`}
             </span>
           </div>
         </div>

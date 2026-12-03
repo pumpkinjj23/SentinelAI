@@ -263,6 +263,14 @@ export function exportPrintableRemediationReport(
         )
         .join('');
 
+      const isLiveLlm = /^(openai|gemini|ollama):/i.test(an.ai_provider || '');
+      const aiModeBadgeText = isLiveLlm
+        ? `Live LLM: ${an.ai_provider}`
+        : `Deterministic Fallback (Non-LLM: ${an.ai_provider || 'mock-evidence-engine'})`;
+      const aiModeColors = isLiveLlm
+        ? { bg: '#ecfdf5', text: '#065f46', border: '#10b981' }
+        : { bg: '#fef3c7', text: '#92400e', border: '#f59e0b' };
+
       const iocList =
         an.ioc_results.length > 0
           ? an.ioc_results
@@ -272,7 +280,15 @@ export function exportPrintableRemediationReport(
                     ioc.indicator_type.toUpperCase()
                   )}] ${escapeHtml(ioc.value)}</strong> — สถานะ: <strong>${escapeHtml(ioc.reputation)} (${
                     ioc.confidence_score
-                  }%)</strong> | <span style="word-break:break-word;">${escapeHtml(ioc.details)}</span></li>`
+                  }%)</strong> · <span style="font-family:monospace;font-size:11px;">${escapeHtml(
+                    ioc.source_tier || (ioc.is_live ? 'LIVE_API' : 'CURATED_OR_HEURISTIC')
+                  )}</span>${
+                    ioc.checked_at
+                      ? ` · <span style="font-family:monospace;font-size:10.5px;color:#475569;">Checked: ${escapeHtml(
+                          ioc.checked_at
+                        )}</span>`
+                      : ''
+                  } | <span style="word-break:break-word;">${escapeHtml(ioc.details)}</span></li>`
               )
               .join('')
           : '<li style="color:#475569;"><strong>No IOC indicators were provided in the source alert. External IOC validation was not performed.</strong><br/><span style="font-size:11.5px;">(ไม่พบตัวบ่งชี้ IOC เช่น IP/Domain/Hash ใน Alert ต้นทาง จึงไม่ได้ส่งตรวจสอบ Threat Intel ภายนอก)</span></li>';
@@ -330,6 +346,9 @@ export function exportPrintableRemediationReport(
             </span>
             <span style="display:inline-block;white-space:nowrap;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:${stBadgeStyle.bg};color:${stBadgeStyle.text};border:1px solid ${stBadgeStyle.border};">
               สถานะ: ${escapeHtml(statusLabel)}
+            </span>
+            <span style="display:inline-block;white-space:nowrap;font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:999px;background:${aiModeColors.bg};color:${aiModeColors.text};border:1px solid ${aiModeColors.border};">
+              ${escapeHtml(aiModeBadgeText)}
             </span>
           </div>
         </div>

@@ -1,7 +1,21 @@
+from datetime import datetime, timezone
 import ipaddress
 from typing import Any, Dict, List
 import httpx
 from app.core.config import settings
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _attach_meta(item: Dict[str, Any], source_tier: str, is_live: bool = False) -> Dict[str, Any]:
+    return {
+        **item,
+        "source_tier": source_tier,
+        "is_live": is_live,
+        "checked_at": _now_iso(),
+    }
 
 # Curated Threat Intelligence IOC Knowledge Base (AbuseIPDB / VirusTotal / ThreatFox reference samples)
 KNOWN_IP_INTEL: Dict[str, Dict[str, Any]] = {
@@ -109,22 +123,30 @@ def is_private_ip(ip_str: str) -> bool:
 def check_ip_indicator(ip_val: str) -> Dict[str, Any]:
     if ip_val in KNOWN_IP_INTEL:
         entry = KNOWN_IP_INTEL[ip_val]
-        return {
-            "indicator_type": "ip",
-            "value": ip_val,
-            **entry,
-        }
+        return _attach_meta(
+            {
+                "indicator_type": "ip",
+                "value": ip_val,
+                **entry,
+            },
+            source_tier="CURATED_THREAT_INTEL",
+            is_live=False,
+        )
 
     if is_private_ip(ip_val):
-        return {
-            "indicator_type": "ip",
-            "value": ip_val,
-            "reputation": "INTERNAL",
-            "confidence_score": 10,
-            "source": "Internal Asset Inventory (RFC1918)",
-            "tags": ["internal-subnet", "corporate-network"],
-            "details": f"Internal RFC1918 IP address ({ip_val}). Verify if source host is compromised or performing lateral movement.",
-        }
+        return _attach_meta(
+            {
+                "indicator_type": "ip",
+                "value": ip_val,
+                "reputation": "INTERNAL",
+                "confidence_score": 10,
+                "source": "Internal Asset Inventory (RFC1918)",
+                "tags": ["internal-subnet", "corporate-network"],
+                "details": f"Internal RFC1918 IP address ({ip_val}). Verify if source host is compromised or performing lateral movement.",
+            },
+            source_tier="INTERNAL_NETWORK",
+            is_live=False,
+        )
 
     # Optional live AbuseIPDB query if configured
     if settings.IOC_MODE == "live" and settings.ABUSEIPDB_API_KEY:
@@ -139,69 +161,137 @@ def check_ip_indicator(ip_val: str) -> Dict[str, Any]:
                     data = resp.json().get("data", {})
                     score = int(data.get("abuseConfidenceScore", 0))
                     rep = "MALICIOUS" if score >= 75 else ("SUSPICIOUS" if score >= 30 else "CLEAN")
-                    return {
-                        "indicator_type": "ip",
-                        "value": ip_val,
-                        "reputation": rep,
-                        "confidence_score": score,
-                        "source": "AbuseIPDB Live API",
-                        "tags": [data.get("usageType", "external"), data.get("countryCode", "UNK")],
-                        "details": f"AbuseIPDB Confidence Score: {score}% ({data.get('totalReports', 0)} reports).",
-                    }
+                    return _attach_meta(
+                        {
+                            "indicator_type": "ip",
+                            "value": ip_val,
+                            "reputation": rep,
+                            "confidence_score": score,
+                            "source": "AbuseIPDB Live API",
+                            "tags": [data.get("usageType", "external"), data.get("countryCode", "UNK")],
+                            "details": f"AbuseIPDB Live API Confidence Score: {score}% ({data.get('totalReports', 0)} reports).",
+                        },
+                        source_tier="LIVE_API",
+                        is_live=True,
+                    )
         except Exception:
             pass
 
-    return {
-        "indicator_type": "ip",
-        "value": ip_val,
-        "reputation": "SUSPICIOUS",
-        "confidence_score": 45,
-        "source": "SentinelAI Threat Heuristic Feed",
-        "tags": ["external-ip", "unverified"],
-        "details": "Unrecognized external IP interacting with monitored security zone.",
-    }
+    return _attach_meta(
+        {
+            "indicator_type": "ip",
+            "value": ip_val,
+            "reputation": "SUSPICIOUS",
+            "confidence_score": 30,
+            "source": "SentinelAI Unverified External IP Notice (Offline Mode)",
+            "tags": ["external-ip", "unverified-no-live-feed"],
+            "details": "External IP not verified against live Threat Intel feed (IOC_MODE=mock or API key not configured). Treated below escalation threshold.",
+        },
+        source_tier="HEURISTIC_UNVERIFIED",
+        is_live=False,
+    )
 
 
 def check_domain_indicator(domain_val: str) -> Dict[str, Any]:
     d_lower = domain_val.lower().strip()
     if d_lower in KNOWN_DOMAIN_INTEL:
-        return {
+        return _attach_meta(
+            {
+                "indicator_type": "domain",
+                "value": d_lower,
+                **KNOWN_DOMAIN_INTEL[d_lower],
+            },
+            source_tier="CURATED_THREAT_INTEL",
+            is_live=False,
+        )
+
+    if settings.IOC_MODE == "live" and settings.VIRUSTOTAL_API_KEY:
+        try:
+            with httpx.Client(timeout=4.0) as client:
+                resp = client.get(
+                    f"https://www.virustotal.com/api/v3/domains/{d_lower}",
+                    headers={"x-apikey": settings.VIRUSTOTAL_API_KEY},
+                )
+                if resp.status_code == 200:
+                    stats = resp.json().get("data", {}).get("attributes", {}).get("last_analysis_stats", {})
+                    malicious = int(stats.get("malicious", 0))
+                    total = max(1, sum(int(v) for v in stats.values()))
+                    score = min(100, int((malicious / total) * 100) + (40 if malicious > 3 else 0))
+                    rep = "MALICIOUS" if malicious >= 3 else ("SUSPICIOUS" if malicious >= 1 else "CLEAN")
+                    return _attach_meta(
+                        {
+                            "indicator_type": "domain",
+                            "value": d_lower,
+                            "reputation": rep,
+                            "confidence_score": score,
+                            "source": "VirusTotal Live API v3",
+                            "tags": ["vt-scanned", "live-domain-intel"],
+                            "details": f"VirusTotal Live API flagged domain by {malicious}/{total} vendors.",
+                        },
+                        source_tier="LIVE_API",
+                        is_live=True,
+                    )
+        except Exception:
+            pass
+
+    if "c2-" in d_lower or "c2beacon" in d_lower or "dropper" in d_lower:
+        return _attach_meta(
+            {
+                "indicator_type": "domain",
+                "value": d_lower,
+                "reputation": "SUSPICIOUS",
+                "confidence_score": 70,
+                "source": "Domain Naming Pattern Heuristic",
+                "tags": ["c2-naming-pattern", "unverified-live"],
+                "details": f"Domain '{d_lower}' contains explicit C2/dropper naming indicators.",
+            },
+            source_tier="HEURISTIC_UNVERIFIED",
+            is_live=False,
+        )
+
+    common_abused_tlds = (".ru", ".xyz", ".top", ".tk", ".cn", ".pw")
+    if d_lower.endswith(common_abused_tlds):
+        return _attach_meta(
+            {
+                "indicator_type": "domain",
+                "value": d_lower,
+                "reputation": "CLEAN",
+                "confidence_score": 20,
+                "source": "TLD Advisory Only (No Threat Intel Match)",
+                "tags": ["unverified-tld-monitor", "no-intel-match"],
+                "details": f"Domain '{d_lower}' uses a commonly abused TLD, but no curated or live Threat Intel match was found (not escalated on TLD alone).",
+            },
+            source_tier="HEURISTIC_UNVERIFIED",
+            is_live=False,
+        )
+
+    return _attach_meta(
+        {
             "indicator_type": "domain",
             "value": d_lower,
-            **KNOWN_DOMAIN_INTEL[d_lower],
-        }
-
-    suspicious_tlds = (".ru", ".xyz", ".top", ".tk", ".cn", ".pw")
-    if d_lower.endswith(suspicious_tlds) or "c2" in d_lower or "drop" in d_lower:
-        return {
-            "indicator_type": "domain",
-            "value": d_lower,
-            "reputation": "SUSPICIOUS",
-            "confidence_score": 75,
-            "source": "VirusTotal / Domain Entropy Heuristics",
-            "tags": ["high-risk-tld", "suspicious-domain"],
-            "details": f"Domain '{d_lower}' uses a high-risk TLD or suspicious naming pattern associated with C2 infrastructure.",
-        }
-
-    return {
-        "indicator_type": "domain",
-        "value": d_lower,
-        "reputation": "CLEAN",
-        "confidence_score": 10,
-        "source": "Threat Intelligence Domain DB",
-        "tags": ["standard-domain"],
-        "details": "No malicious reports found for this domain.",
-    }
+            "reputation": "CLEAN",
+            "confidence_score": 10,
+            "source": "Local Domain Baseline (No Live Threat Intel)",
+            "tags": ["standard-domain"],
+            "details": "No malicious Threat Intel match found for this domain.",
+        },
+        source_tier="HEURISTIC_UNVERIFIED",
+        is_live=False,
+    )
 
 
 def check_hash_indicator(hash_val: str) -> Dict[str, Any]:
     h_lower = hash_val.lower().strip()
     if h_lower in KNOWN_HASH_INTEL:
-        return {
-            "indicator_type": "file_hash",
-            "value": h_lower,
-            **KNOWN_HASH_INTEL[h_lower],
-        }
+        return _attach_meta(
+            {
+                "indicator_type": "file_hash",
+                "value": h_lower,
+                **KNOWN_HASH_INTEL[h_lower],
+            },
+            source_tier="CURATED_THREAT_INTEL",
+            is_live=False,
+        )
 
     if settings.IOC_MODE == "live" and settings.VIRUSTOTAL_API_KEY:
         try:
@@ -216,27 +306,35 @@ def check_hash_indicator(hash_val: str) -> Dict[str, Any]:
                     total = max(1, sum(int(v) for v in stats.values()))
                     score = min(100, int((malicious / total) * 100) + (40 if malicious > 3 else 0))
                     rep = "MALICIOUS" if malicious >= 3 else ("SUSPICIOUS" if malicious >= 1 else "CLEAN")
-                    return {
-                        "indicator_type": "file_hash",
-                        "value": h_lower,
-                        "reputation": rep,
-                        "confidence_score": score,
-                        "source": "VirusTotal Live API v3",
-                        "tags": ["vt-scanned"],
-                        "details": f"Flagged by {malicious}/{total} security vendors on VirusTotal.",
-                    }
+                    return _attach_meta(
+                        {
+                            "indicator_type": "file_hash",
+                            "value": h_lower,
+                            "reputation": rep,
+                            "confidence_score": score,
+                            "source": "VirusTotal Live API v3",
+                            "tags": ["vt-scanned"],
+                            "details": f"Flagged by {malicious}/{total} security vendors on VirusTotal.",
+                        },
+                        source_tier="LIVE_API",
+                        is_live=True,
+                    )
         except Exception:
             pass
 
-    return {
-        "indicator_type": "file_hash",
-        "value": h_lower,
-        "reputation": "SUSPICIOUS",
-        "confidence_score": 60,
-        "source": "SentinelAI Hash Lookup",
-        "tags": ["unverified-binary"],
-        "details": "File hash captured in security event; not present in corporate golden image whitelist.",
-    }
+    return _attach_meta(
+        {
+            "indicator_type": "file_hash",
+            "value": h_lower,
+            "reputation": "SUSPICIOUS",
+            "confidence_score": 35,
+            "source": "SentinelAI Hash Lookup (Unverified Offline)",
+            "tags": ["unverified-binary", "no-live-vt"],
+            "details": "File hash captured in security event; live VirusTotal check not configured.",
+        },
+        source_tier="HEURISTIC_UNVERIFIED",
+        is_live=False,
+    )
 
 
 def enrich_alert_iocs(normalized_alert: Dict[str, Any]) -> List[Dict[str, Any]]:

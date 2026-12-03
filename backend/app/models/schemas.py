@@ -120,6 +120,9 @@ class IOCIndicatorSchema(BaseModel):
     source: str
     tags: List[str] = []
     details: str
+    source_tier: Optional[str] = None
+    is_live: Optional[bool] = None
+    checked_at: Optional[str] = None
 
 
 class ScoringFactorSchema(BaseModel):

@@ -358,6 +358,80 @@ def _build_llm_prompt(
     )
 
 
+def is_live_llm_provider(ai_provider: str | None) -> bool:
+    p = (ai_provider or "").lower().strip()
+    return p.startswith("openai:") or p.startswith("gemini:") or p.startswith("ollama:")
+
+
+def format_ai_mode_label(ai_provider: str | None) -> str:
+    if is_live_llm_provider(ai_provider):
+        return f"Live LLM ({ai_provider})"
+    return f"Deterministic Evidence Fallback (Non-LLM: {ai_provider or 'mock-evidence-engine'})"
+
+
+def probe_ai_provider() -> Dict[str, Any]:
+    """
+    Tests whether the currently configured LLM provider is reachable and configured.
+    Does not pretend Mock mode is a Live LLM.
+    """
+    provider = (settings.AI_PROVIDER or "mock").lower().strip()
+    if provider == "mock":
+        return {
+            "provider": "mock",
+            "mode": "DETERMINISTIC_FALLBACK",
+            "connected": False,
+            "model": "mock-evidence-engine",
+            "detail": "AI_PROVIDER=mock: using deterministic rule-evidence engine (non-LLM). Configure gemini, openai, or ollama to use a real LLM.",
+        }
+    if provider == "openai":
+        if not settings.OPENAI_API_KEY:
+            return {"provider": "openai", "mode": "UNCONFIGURED", "connected": False, "model": settings.OPENAI_MODEL, "detail": "OPENAI_API_KEY is not set."}
+        try:
+            with httpx.Client(timeout=5.0) as client:
+                r = client.get("https://api.openai.com/v1/models", headers={"Authorization": f"Bearer {settings.OPENAI_API_KEY}"})
+                return {
+                    "provider": "openai",
+                    "mode": "LIVE_LLM" if r.status_code == 200 else "FALLBACK_ON_ERROR",
+                    "connected": r.status_code == 200,
+                    "model": settings.OPENAI_MODEL,
+                    "detail": f"HTTP {r.status_code}",
+                }
+        except Exception as exc:
+            return {"provider": "openai", "mode": "FALLBACK_ON_ERROR", "connected": False, "model": settings.OPENAI_MODEL, "detail": str(exc)}
+    if provider == "gemini":
+        if not settings.GEMINI_API_KEY:
+            return {"provider": "gemini", "mode": "UNCONFIGURED", "connected": False, "model": settings.GEMINI_MODEL, "detail": "GEMINI_API_KEY is not set."}
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.GEMINI_MODEL}?key={settings.GEMINI_API_KEY}"
+            with httpx.Client(timeout=5.0) as client:
+                r = client.get(url)
+                return {
+                    "provider": "gemini",
+                    "mode": "LIVE_LLM" if r.status_code == 200 else "FALLBACK_ON_ERROR",
+                    "connected": r.status_code == 200,
+                    "model": settings.GEMINI_MODEL,
+                    "detail": f"HTTP {r.status_code}",
+                }
+        except Exception as exc:
+            return {"provider": "gemini", "mode": "FALLBACK_ON_ERROR", "connected": False, "model": settings.GEMINI_MODEL, "detail": str(exc)}
+    if provider == "ollama":
+        try:
+            with httpx.Client(timeout=4.0) as client:
+                r = client.get(f"{settings.OLLAMA_BASE_URL.rstrip('/')}/api/tags")
+                models = [m.get("name") for m in r.json().get("models", [])] if r.status_code == 200 else []
+                return {
+                    "provider": "ollama",
+                    "mode": "LIVE_LLM" if r.status_code == 200 else "FALLBACK_ON_ERROR",
+                    "connected": r.status_code == 200,
+                    "model": settings.OLLAMA_MODEL,
+                    "available_models": models,
+                    "detail": f"HTTP {r.status_code} at {settings.OLLAMA_BASE_URL}",
+                }
+        except Exception as exc:
+            return {"provider": "ollama", "mode": "FALLBACK_ON_ERROR", "connected": False, "model": settings.OLLAMA_MODEL, "detail": str(exc)}
+    return {"provider": provider, "mode": "DETERMINISTIC_FALLBACK", "connected": False, "model": provider, "detail": "Unsupported AI_PROVIDER; falling back to deterministic engine."}
+
+
 def analyze_alert_with_ai(
     normalized_alert: Dict[str, Any],
     risk_eval: Dict[str, Any],
@@ -367,7 +441,8 @@ def analyze_alert_with_ai(
     """
     Module 3: AI Alert Analysis
     Supports 'mock' (default), 'openai', 'gemini', and 'ollama'.
-    Always attaches immutable evidence_citations and falls back cleanly if an external API is unavailable.
+    Always attaches immutable evidence_citations and explicit AI Execution Mode tags,
+    falling back cleanly if an external LLM API is unavailable.
     """
     provider = (settings.AI_PROVIDER or "mock").lower().strip()
     citations = _build_evidence_citations(normalized_alert, ioc_results, mitre_mappings)
@@ -389,12 +464,13 @@ def analyze_alert_with_ai(
                 if resp.status_code == 200:
                     content = resp.json()["choices"][0]["message"]["content"]
                     parsed = json.loads(content)
+                    provider_id = f"openai:{settings.OPENAI_MODEL}"
                     return {
-                        "ai_provider": f"openai:{settings.OPENAI_MODEL}",
+                        "ai_provider": provider_id,
                         "ai_summary": parsed.get("ai_summary", ""),
                         "behavior_analysis": parsed.get("behavior_analysis", ""),
                         "risk_justification": parsed.get("risk_justification", ""),
-                        "evidence_citations": citations,
+                        "evidence_citations": citations + [f"[AI Execution Mode] LIVE_LLM ({provider_id})"],
                         "recommendations": parsed.get("recommendations", []),
                         "is_suspicious": bool(parsed.get("is_suspicious", risk_eval["risk_score"] >= 45)),
                         "requires_analyst_review": True,
@@ -425,12 +501,13 @@ def analyze_alert_with_ai(
                     text = data["candidates"][0]["content"]["parts"][0]["text"]
                     parsed = json.loads(text)
                     if parsed.get("ai_summary"):
+                        provider_id = f"gemini:{settings.GEMINI_MODEL}"
                         return {
-                            "ai_provider": f"gemini:{settings.GEMINI_MODEL}",
+                            "ai_provider": provider_id,
                             "ai_summary": parsed["ai_summary"],
                             "behavior_analysis": parsed.get("behavior_analysis", ""),
                             "risk_justification": parsed.get("risk_justification", ""),
-                            "evidence_citations": citations,
+                            "evidence_citations": citations + [f"[AI Execution Mode] LIVE_LLM ({provider_id})"],
                             "recommendations": parsed.get("recommendations", []),
                             "is_suspicious": bool(parsed.get("is_suspicious", risk_eval["risk_score"] >= 45)),
                             "requires_analyst_review": True,
@@ -454,12 +531,13 @@ def analyze_alert_with_ai(
                 if resp.status_code == 200:
                     parsed = json.loads(resp.json().get("response", "{}"))
                     if parsed.get("ai_summary"):
+                        provider_id = f"ollama:{settings.OLLAMA_MODEL}"
                         return {
-                            "ai_provider": f"ollama:{settings.OLLAMA_MODEL}",
+                            "ai_provider": provider_id,
                             "ai_summary": parsed["ai_summary"],
                             "behavior_analysis": parsed.get("behavior_analysis", ""),
                             "risk_justification": parsed.get("risk_justification", ""),
-                            "evidence_citations": citations,
+                            "evidence_citations": citations + [f"[AI Execution Mode] LIVE_LLM ({provider_id})"],
                             "recommendations": parsed.get("recommendations", []),
                             "is_suspicious": bool(parsed.get("is_suspicious", risk_eval["risk_score"] >= 45)),
                             "requires_analyst_review": True,
@@ -467,4 +545,9 @@ def analyze_alert_with_ai(
         except Exception:
             pass
 
-    return _deterministic_evidence_analysis(normalized_alert, risk_eval, ioc_results, mitre_mappings)
+    fallback_res = _deterministic_evidence_analysis(normalized_alert, risk_eval, ioc_results, mitre_mappings)
+    fallback_note = (
+        f"[AI Execution Mode] DETERMINISTIC_FALLBACK (Non-LLM: mock-evidence-engine; configured AI_PROVIDER={provider})"
+    )
+    fallback_res["evidence_citations"] = list(fallback_res.get("evidence_citations") or []) + [fallback_note]
+    return fallback_res

@@ -37,7 +37,11 @@ from app.models.schemas import (
     WorkspaceMemberUpdateRequest,
     WorkspaceSchema,
 )
-from app.services.normalizer import AlertValidationError, parse_csv_content
+from app.ai_engine.analyzer import format_ai_mode_label, is_live_llm_provider, probe_ai_provider
+from app.services.ioc_enrichment import enrich_alert_iocs
+from app.mitre_mapping.mapper import map_alert_to_mitre
+from app.rule_engine.evaluator import evaluate_alert_risk
+from app.services.normalizer import AlertValidationError, normalize_alert_payload, parse_csv_content
 from app.services.triage_pipeline import (
     DEFAULT_OWNER_EMAIL,
     DEFAULT_WORKSPACE_ID,
@@ -1805,11 +1809,13 @@ def generate_incident_report(
         else f"`{alert.timestamp.isoformat()}`"
     )
 
+    ai_mode_label = format_ai_mode_label(an.ai_provider)
     markdown_report = f"""# SentinelAI Security Incident Triage Report
 > **Report Standard:** Every Report Must Be Evidence-Based, Traceable, and Analyst-Reviewed
 
 **Alert Code:** `{alert.alert_code}` | **External ID:** `{alert.external_id or 'N/A'}`
 **Current Status:** `{alert.status}` | **Source:** `{alert.source}`
+**AI Execution Mode:** `{ai_mode_label}`
 **Rule ID / Level:** `#{alert.rule_id}` (`Level {alert.rule_level}/16`) | **Windows Event ID:** `{event_id_label}`
 **Event Timestamp:** {ts_display}
 **Target Host:** `{alert.hostname}` | **Agent:** `{agent_label}` | **User:** `{alert.username or 'N/A'}`
@@ -1895,49 +1901,55 @@ def generate_incident_report(
     }
 
 
-def _compute_evaluation_metrics(alerts: List[SecurityAlert]) -> Dict[str, Any]:
-    """
-    Computes empirical evaluation metrics against datasets/ground_truth_eval.json:
-    - Precision, Recall, F1-score for malicious alert triage
-    - Severity Classification Accuracy
-    - MITRE ATT&CK Mapping Accuracy
-    """
-    gt_path = settings.DATASETS_DIR / "ground_truth_eval.json"
-    if not gt_path.exists():
-        return {"available": False}
-
-    gt_list = json.loads(gt_path.read_text(encoding="utf-8"))
-    gt_map = {item["external_id"]: item for item in gt_list if "external_id" in item}
-
+def _evaluate_predictions_against_gt(
+    records: List[Dict[str, Any]],
+    gt_map: Dict[str, Dict[str, Any]],
+    dataset_name: str,
+) -> Dict[str, Any]:
     tp = fp = tn = fn = 0
     sev_correct = 0
     mitre_correct = 0
+    mitre_applicable = 0
     matched_total = 0
+    live_llm_count = 0
+    fallback_count = 0
+    false_positives: List[str] = []
+    false_negatives: List[str] = []
 
-    for alert in alerts:
-        if not alert.external_id or alert.external_id not in gt_map or not alert.analysis:
+    for rec in records:
+        ext_id = rec.get("external_id")
+        if not ext_id or ext_id not in gt_map:
             continue
         matched_total += 1
-        gt = gt_map[alert.external_id]
-        predicted_malicious = bool(alert.analysis.is_suspicious)
+        gt = gt_map[ext_id]
+        predicted_malicious = bool(rec.get("is_suspicious"))
         actual_malicious = bool(gt["expected_is_malicious"])
 
         if predicted_malicious and actual_malicious:
             tp += 1
         elif predicted_malicious and not actual_malicious:
             fp += 1
+            false_positives.append(ext_id)
         elif not predicted_malicious and not actual_malicious:
             tn += 1
         else:
             fn += 1
+            false_negatives.append(ext_id)
 
-        if alert.analysis.severity == gt["expected_severity"]:
+        if rec.get("severity") == gt["expected_severity"]:
             sev_correct += 1
 
-        pred_mitre_ids = {m["technique_id"] for m in alert.analysis.mitre_mapping}
         exp_mitre_ids = set(gt.get("expected_mitre_ids", []))
-        if exp_mitre_ids and exp_mitre_ids.issubset(pred_mitre_ids):
-            mitre_correct += 1
+        pred_mitre_ids = set(rec.get("mitre_ids", []))
+        if exp_mitre_ids:
+            mitre_applicable += 1
+            if exp_mitre_ids.issubset(pred_mitre_ids):
+                mitre_correct += 1
+
+        if is_live_llm_provider(rec.get("ai_provider")):
+            live_llm_count += 1
+        else:
+            fallback_count += 1
 
     if matched_total == 0:
         return {"available": False, "matched_samples": 0}
@@ -1945,17 +1957,158 @@ def _compute_evaluation_metrics(alerts: List[SecurityAlert]) -> Dict[str, Any]:
     precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
     recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
     f1_score = (2 * precision * recall) / (precision + recall) if (precision + recall) > 0 else 0.0
+    fpr = fp / (fp + tn) if (fp + tn) > 0 else 0.0
+    accuracy = (tp + tn) / matched_total
+
+    if live_llm_count > 0 and fallback_count == 0:
+        engine_label = f"Hybrid Deterministic Rule Engine + Live LLM ({live_llm_count}/{matched_total} alerts)"
+    elif live_llm_count > 0:
+        engine_label = f"Mixed Live LLM ({live_llm_count}) & Deterministic Fallback ({fallback_count})"
+    else:
+        engine_label = "Deterministic Rule + IOC + MITRE Engine (Non-LLM Fallback)"
 
     return {
         "available": True,
+        "dataset_name": dataset_name,
         "matched_samples": matched_total,
+        "accuracy": round(accuracy * 100, 1),
         "precision": round(precision * 100, 1),
         "recall": round(recall * 100, 1),
         "f1_score": round(f1_score * 100, 1),
+        "false_positive_rate": round(fpr * 100, 1),
         "severity_accuracy": round((sev_correct / matched_total) * 100, 1),
-        "mitre_mapping_accuracy": round((mitre_correct / matched_total) * 100, 1),
+        "mitre_mapping_accuracy": round((mitre_correct / max(1, mitre_applicable)) * 100, 1),
         "confusion_matrix": {"tp": tp, "fp": fp, "tn": tn, "fn": fn},
+        "false_positive_ids": false_positives,
+        "false_negative_ids": false_negatives,
+        "live_llm_analyzed_count": live_llm_count,
+        "fallback_analyzed_count": fallback_count,
+        "evaluation_engine_label": engine_label,
     }
+
+
+def _compute_evaluation_metrics(alerts: List[SecurityAlert]) -> Dict[str, Any]:
+    """
+    Computes empirical evaluation metrics against ground truth datasets
+    (extended_ground_truth.json & ground_truth_eval.json) with full Confusion Matrix
+    and transparent Rule Engine vs Live LLM breakdown.
+    """
+    gt_map: Dict[str, Dict[str, Any]] = {}
+    ext_path = settings.DATASETS_DIR / "extended_ground_truth.json"
+    base_path = settings.DATASETS_DIR / "ground_truth_eval.json"
+
+    if base_path.exists():
+        for item in json.loads(base_path.read_text(encoding="utf-8")):
+            if "external_id" in item:
+                gt_map[item["external_id"]] = item
+    if ext_path.exists():
+        for item in json.loads(ext_path.read_text(encoding="utf-8")):
+            if "external_id" in item:
+                gt_map[item["external_id"]] = item
+
+    if not gt_map:
+        return {"available": False}
+
+    records = [
+        {
+            "external_id": a.external_id,
+            "is_suspicious": a.analysis.is_suspicious,
+            "severity": a.analysis.severity,
+            "mitre_ids": [m["technique_id"] for m in a.analysis.mitre_mapping],
+            "ai_provider": a.analysis.ai_provider,
+        }
+        for a in alerts
+        if a.external_id and a.external_id in gt_map and a.analysis
+    ]
+
+    dataset_name = (
+        "extended_ground_truth.json"
+        if any(str(r["external_id"]).startswith("bench-") for r in records)
+        else "ground_truth_eval.json"
+    )
+    return _evaluate_predictions_against_gt(records, gt_map, dataset_name)
+
+
+@router.get("/system/capabilities")
+def get_system_capabilities():
+    """
+    Reports active backend runtime modes honestly so users and evaluators know
+    whether Live LLM, Live Threat Intel APIs, Strict RBAC, and Rate Limiting are enabled.
+    """
+    provider = (settings.AI_PROVIDER or "mock").lower().strip()
+    has_live_ai_creds = (
+        (provider == "openai" and bool(settings.OPENAI_API_KEY))
+        or (provider == "gemini" and bool(settings.GEMINI_API_KEY))
+        or provider == "ollama"
+    )
+    return {
+        "ai_provider": provider,
+        "ai_execution_mode": "LIVE_LLM_CONFIGURED" if has_live_ai_creds and provider != "mock" else "DETERMINISTIC_FALLBACK",
+        "ioc_mode": (settings.IOC_MODE or "mock").lower().strip(),
+        "live_ioc_feeds_configured": {
+            "abuseipdb": bool(settings.ABUSEIPDB_API_KEY),
+            "virustotal": bool(settings.VIRUSTOTAL_API_KEY),
+        },
+        "auth_mode": "EPHEMERAL_SESSION_TOKEN" if settings.STRICT_RBAC else "LEGACY_EMAIL_OR_SESSION",
+        "strict_rbac": settings.STRICT_RBAC,
+        "rate_limit_per_minute": settings.RATE_LIMIT_PER_MINUTE,
+    }
+
+
+@router.get("/system/test-ai")
+def test_ai_provider_endpoint():
+    """
+    Probes the configured LLM provider (OpenAI / Gemini / Ollama) and returns
+    its exact reachability status without mislabeling mock mode as a live LLM.
+    """
+    return probe_ai_provider()
+
+
+@router.post("/evaluation/run-benchmark")
+def run_extended_benchmark():
+    """
+    Evaluates the deterministic Rule Engine + IOC + MITRE pipeline across the 32-alert
+    extended benchmark dataset (including gray-zone benign admin scripts, Event 7040,
+    SCA compliance checks, unverified TLDs, and internal scanners).
+    Does NOT alter database state or claim LLM accuracy when running deterministic rules.
+    """
+    bench_path = settings.DATASETS_DIR / "extended_benchmark_alerts.json"
+    gt_path = settings.DATASETS_DIR / "extended_ground_truth.json"
+    if not bench_path.exists() or not gt_path.exists():
+        raise HTTPException(status_code=404, detail="Extended benchmark dataset files not found.")
+
+    raw_alerts = json.loads(bench_path.read_text(encoding="utf-8"))
+    gt_list = json.loads(gt_path.read_text(encoding="utf-8"))
+    gt_map = {item["external_id"]: item for item in gt_list if "external_id" in item}
+
+    eval_records: List[Dict[str, Any]] = []
+    for raw in raw_alerts:
+        norm = normalize_alert_payload(raw)
+        iocs = enrich_alert_iocs(norm)
+        mitre = map_alert_to_mitre(norm)
+        risk = evaluate_alert_risk(norm, iocs, mitre)
+        is_non_attack_config = (
+            (risk["incident_type"].startswith("System Configuration Change") or risk["incident_type"] == "Security Misconfiguration")
+            and not any(i.get("reputation") in ("MALICIOUS", "SUSPICIOUS") for i in iocs)
+            and risk["risk_score"] < 45
+        )
+        is_suspicious = False if is_non_attack_config else (risk["risk_score"] >= 45)
+        eval_records.append(
+            {
+                "external_id": norm["external_id"],
+                "is_suspicious": is_suspicious,
+                "severity": risk["severity"],
+                "mitre_ids": [m["technique_id"] for m in mitre],
+                "ai_provider": "mock-evidence-engine",
+            }
+        )
+
+    metrics = _evaluate_predictions_against_gt(
+        eval_records,
+        gt_map,
+        dataset_name="extended_benchmark_alerts.json (32 cases incl. gray-zone FP/FN)",
+    )
+    return metrics
 
 
 @router.get("/dashboard/summary")

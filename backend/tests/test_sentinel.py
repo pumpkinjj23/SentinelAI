@@ -17,6 +17,7 @@ from app.api.routes import (
     generate_incident_report,
     get_alert_detail,
     get_dashboard_summary,
+    get_system_capabilities,
     get_temporary_session_status,
     ingest_csv_alerts,
     ingest_json_alerts,
@@ -26,9 +27,11 @@ from app.api.routes import (
     list_workspace_members,
     list_workspaces,
     purge_expired_sessions,
+    run_extended_benchmark,
     seed_demo_datasets,
     start_temporary_session,
     submit_analyst_decision,
+    test_ai_provider_endpoint as probe_ai_route,
     verify_passwordless_email,
 )
 from app.models.schemas import (
@@ -203,6 +206,10 @@ class InProcessFastAPIClient:
                 validated = IngestResponseSchema.model_validate(res)
                 return _Response(200, validated)
 
+            if path == "/api/evaluation/run-benchmark":
+                res = run_extended_benchmark()
+                return _Response(200, res)
+
             if path == "/api/alerts/seed-demo":
                 res = seed_demo_datasets(
                     workspace_id=ws_id,
@@ -243,6 +250,12 @@ class InProcessFastAPIClient:
         db = TestingSessionLocal()
         try:
             tok, ws_id = self._resolve_auth(db, x_session_token, user_email, workspace_id, raw)
+
+            if path == "/api/system/capabilities":
+                return _Response(200, get_system_capabilities())
+
+            if path == "/api/system/test-ai":
+                return _Response(200, probe_ai_route())
 
             if path == "/api/session/status":
                 res = get_temporary_session_status(x_session_token=tok, db=db)
@@ -1185,6 +1198,112 @@ def test_tc19_windows_event_7040_and_sca_misconfiguration_evidence():
     assert sca_alert["analysis"]["severity"] == "LOW"
     assert sca_alert["analysis"]["is_suspicious"] is False
     assert sca_alert["analysis"]["mitre_mapping"][0]["technique_id"] == "UNMAPPED"
+
+
+def test_tc20_extended_benchmark_ioc_credibility_rate_limit_and_capabilities(monkeypatch):
+    """
+    TC20: ตรวจสอบการยกระดับเชิงวิชาการและความปลอดภัย:
+    1) Extended Benchmark 32 เหตุการณ์ + Confusion Matrix + แยก Rule Engine ออกจาก LLM
+    2) IOC source_tier, checked_at, และไม่ตัดสิน .xyz/.ru เป็น SUSPICIOUS จาก TLD เพียงอย่างเดียว
+    3) System Capabilities & Live AI Probe
+    4) Rate Limiting (HTTP 429) และ E2E Upload -> Analyze -> Approve -> Report
+    """
+    from app.core.config import settings
+    from app.main import reset_rate_limiter
+
+    # 1. System Capabilities & Test AI
+    cap_resp = client.get("/api/system/capabilities", raw=True)
+    assert cap_resp.status_code == 200
+    cap = cap_resp.json()
+    assert cap["ai_execution_mode"] == "DETERMINISTIC_FALLBACK"
+    assert "rate_limit_per_minute" in cap
+
+    ai_probe = client.get("/api/system/test-ai", raw=True)
+    assert ai_probe.status_code == 200
+    assert ai_probe.json()["mode"] == "DETERMINISTIC_FALLBACK"
+
+    # 2. Extended 32-alert Benchmark with gray-zone FP/FN edge cases
+    bench_resp = client.post("/api/evaluation/run-benchmark", raw=True)
+    assert bench_resp.status_code == 200
+    bench = bench_resp.json()
+    print(f"\n[TC20 Extended 32-Case Benchmark] {bench}")
+    assert bench["available"] is True
+    assert bench["matched_samples"] == 32
+    cm = bench["confusion_matrix"]
+    assert cm["tp"] + cm["fp"] + cm["tn"] + cm["fn"] == 32
+    assert "Non-LLM" in bench["evaluation_engine_label"]
+    assert "bench-025" not in bench["false_positive_ids"]
+
+    # 3. IOC Credibility Metadata & Benign TLD Non-Escalation
+    benign_tld_resp = client.post(
+        "/api/alerts/ingest/json",
+        json={
+            "id": "tld-fp-check",
+            "rule": {"id": "1001", "level": 3, "description": "Standard HTTPS request"},
+            "data": {"srcip": "10.20.4.30", "domain": "assets.partner-portal.xyz"},
+        },
+    )
+    assert benign_tld_resp.status_code == 200
+    b_alert = benign_tld_resp.json()["alerts"][0]
+    b_iocs = b_alert["analysis"]["ioc_results"]
+    dom_ioc = next(i for i in b_iocs if i["indicator_type"] == "domain")
+    assert dom_ioc["reputation"] == "CLEAN"
+    assert dom_ioc["source_tier"] == "HEURISTIC_UNVERIFIED"
+    assert dom_ioc["is_live"] is False
+    assert bool(dom_ioc["checked_at"]) is True
+    assert b_alert["analysis"]["severity"] == "LOW"
+    assert any("DETERMINISTIC_FALLBACK" in c for c in b_alert["analysis"]["evidence_citations"])
+
+    # 4. E2E Review -> Report heading transition
+    approve_resp = client.post(
+        f"/api/alerts/{b_alert['id']}/decision",
+        json={
+            "analyst_name": "Thesis E2E Verifier",
+            "action": "APPROVE",
+            "comment": "Verified benign partner portal domain",
+        },
+    )
+    assert approve_resp.status_code == 200
+    rep_resp = client.get(f"/api/alerts/{b_alert['id']}/report")
+    assert rep_resp.status_code == 200
+    assert "Approved Remediation & Action Plan" in rep_resp.json()["markdown"]
+    assert "Deterministic Evidence Fallback (Non-LLM:" in rep_resp.json()["markdown"]
+
+    # 5. Rate Limiting Guard (HTTP 429) on FastAPI middleware (no loopback socketpair)
+    from types import SimpleNamespace
+    from fastapi.responses import JSONResponse
+    from app.main import security_guard_and_headers
+
+    reset_rate_limiter()
+    monkeypatch.setattr(settings, "RATE_LIMIT_PER_MINUTE", 3)
+
+    def _run_coro_sync(coro):
+        try:
+            coro.send(None)
+        except StopIteration as exc:
+            return exc.value
+        raise AssertionError("Expected synchronous coroutine completion")
+
+    try:
+        fake_req = SimpleNamespace(
+            client=SimpleNamespace(host="198.51.100.10"),
+            url=SimpleNamespace(path="/api/system/capabilities"),
+            headers={},
+            method="GET",
+        )
+
+        async def _ok_next(_req):
+            return JSONResponse(status_code=200, content={"ok": True})
+
+        statuses = []
+        last_resp = None
+        for _ in range(4):
+            last_resp = _run_coro_sync(security_guard_and_headers(fake_req, _ok_next))
+            statuses.append(last_resp.status_code)
+        assert statuses == [200, 200, 200, 429]
+        assert last_resp.headers.get("retry-after") == "60"
+    finally:
+        reset_rate_limiter()
 
 
 

@@ -27,6 +27,9 @@ export const MitreIntelPage: React.FC<{
     source: string;
     details: string;
     tags: string[];
+    source_tier?: string;
+    is_live?: boolean;
+    checked_at?: string;
   }[] = [];
 
   const seenIoc = new Set<string>();
@@ -201,12 +204,22 @@ export const MitreIntelPage: React.FC<{
                       </span>
                     </td>
                     <td className="py-3 px-3 max-w-md">
-                      <div className="font-bold text-slate-900 dark:text-white">
-                        {ioc.source}
+                      <div className="flex flex-wrap items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                        <span>{ioc.source}</span>
+                        {ioc.source_tier && (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-[10px] text-slate-700 dark:text-slate-300">
+                            {ioc.source_tier}
+                          </span>
+                        )}
                       </div>
                       <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
                         {ioc.details}
                       </div>
+                      {ioc.checked_at && (
+                        <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                          Checked: {ioc.checked_at}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-3 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400">
                       {ioc.alert.alert_code} -&gt;
@@ -228,8 +241,15 @@ export const MitreIntelPage: React.FC<{
               ตาราง Confusion Matrix & ความแม่นยำระบบ
             </h3>
             <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-1">
-              วัดผลจริงเทียบกับ Ground-Truth Dataset (`datasets/ground_truth_eval.json`)
+              {evalMetrics?.dataset_name
+                ? `Dataset: ${evalMetrics.dataset_name} (${evalMetrics.matched_samples ?? 0} samples)`
+                : 'วัดผลเทียบกับ Ground-Truth Dataset ใน Workspace ปัจจุบัน'}
             </p>
+            {evalMetrics?.evaluation_engine_label && (
+              <div className="mt-2 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-400/30 text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                Engine: {evalMetrics.evaluation_engine_label}
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-3 mt-4">
               <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-400/30 text-center">
@@ -237,7 +257,7 @@ export const MitreIntelPage: React.FC<{
                   True Positive (TP)
                 </div>
                 <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
-                  {evalMetrics?.confusion_matrix?.tp ?? 10}
+                  {evalMetrics?.confusion_matrix?.tp ?? 0}
                 </div>
                 <div className="text-[10px] font-medium text-slate-600 dark:text-slate-300">
                   ตรวจจับภัยคุกคามจริงถูกต้อง
@@ -249,7 +269,7 @@ export const MitreIntelPage: React.FC<{
                   True Negative (TN)
                 </div>
                 <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
-                  {evalMetrics?.confusion_matrix?.tn ?? 2}
+                  {evalMetrics?.confusion_matrix?.tn ?? 0}
                 </div>
                 <div className="text-[10px] font-medium text-slate-600 dark:text-slate-300">
                   คัดกรองเหตุการณ์ปกติถูกต้อง
@@ -283,24 +303,38 @@ export const MitreIntelPage: React.FC<{
           </div>
 
           <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5">
-            <div className="flex justify-between">
-              <span className="font-medium text-slate-700 dark:text-slate-300">Precision / Recall / F1:</span>
-              <span className="font-bold text-emerald-700 dark:text-emerald-400">
-                {evalMetrics?.precision}% / {evalMetrics?.recall}% / {evalMetrics?.f1_score}%
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="font-medium text-slate-700 dark:text-slate-300">Severity Accuracy:</span>
-              <span className="font-bold text-slate-900 dark:text-white">
-                {evalMetrics?.severity_accuracy}%
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="font-medium text-slate-700 dark:text-slate-300">MITRE Mapping Accuracy:</span>
-              <span className="font-bold text-sky-700 dark:text-sky-400">
-                {evalMetrics?.mitre_mapping_accuracy}%
-              </span>
-            </div>
+            {evalMetrics?.available ? (
+              <>
+                <div className="flex justify-between">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">Precision / Recall / F1:</span>
+                  <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                    {evalMetrics.precision}% / {evalMetrics.recall}% / {evalMetrics.f1_score}%
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">False Positive Rate (FPR):</span>
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    {evalMetrics.false_positive_rate ?? 0}%
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">Severity Accuracy:</span>
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    {evalMetrics.severity_accuracy}%
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">MITRE Mapping Accuracy:</span>
+                  <span className="font-bold text-sky-700 dark:text-sky-400">
+                    {evalMetrics.mitre_mapping_accuracy}%
+                  </span>
+                </div>
+              </>
+            ) : (
+              <div className="text-slate-600 dark:text-slate-300 text-[11px]">
+                ยังไม่มี Alert ที่ตรงกับชุด Ground Truth ในห้องปัจจุบัน (ตัวเลขจะคำนวณเฉพาะเมื่อโหลด Dataset ที่มี Ground Truth เท่านั้น ไม่แสดงค่าจำลอง)
+              </div>
+            )}
           </div>
         </div>
       </div>

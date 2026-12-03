@@ -352,6 +352,7 @@ function buildAlertFromPayload(rawInput: Record<string, unknown>, idNum: number)
     : [];
 
   // IOC Enrichment (only from real network/host indicators, never fabricated from agent.ip)
+  const checkedAt = new Date().toISOString();
   const iocs: IOCIndicator[] = [];
   for (const candidate of [srcIp, dstIp, domain, fileHash]) {
     if (!candidate) continue;
@@ -365,6 +366,9 @@ function buildAlertFromPayload(rawInput: Record<string, unknown>, idNum: number)
         source: intel.src,
         tags: ['threat-intel'],
         details: intel.details,
+        source_tier: 'CURATED_THREAT_INTEL',
+        is_live: false,
+        checked_at: checkedAt,
       });
     }
   }
@@ -374,10 +378,17 @@ function buildAlertFromPayload(rawInput: Record<string, unknown>, idNum: number)
       indicator_type: 'ip',
       value: srcIp,
       reputation: internal ? 'INTERNAL' : 'SUSPICIOUS',
-      confidence_score: internal ? 10 : 65,
-      source: 'Internal Asset & Heuristic Feed',
-      tags: ['network-telemetry'],
-      details: `Observed network traffic originating from ${srcIp}.`,
+      confidence_score: internal ? 10 : 30,
+      source: internal
+        ? 'Internal Asset Inventory (RFC1918)'
+        : 'Browser Fallback Unverified IP Notice (No Live Feed)',
+      tags: internal ? ['internal-subnet'] : ['external-ip', 'unverified-no-live-feed'],
+      details: internal
+        ? `Internal RFC1918 IP address (${srcIp}).`
+        : `External IP (${srcIp}) not verified against live Threat Intel feed in offline fallback mode.`,
+      source_tier: internal ? 'INTERNAL_NETWORK' : 'HEURISTIC_UNVERIFIED',
+      is_live: false,
+      checked_at: checkedAt,
     });
   }
 
@@ -575,6 +586,9 @@ function buildAlertFromPayload(rawInput: Record<string, unknown>, idNum: number)
     );
   }
   citations.push(`[MITRE ATT&CK STIX] ${mitre.map((m) => `${m.technique_id} (${m.name})`).join(', ')}`);
+  citations.push(
+    '[AI Execution Mode] DETERMINISTIC_FALLBACK (Non-LLM: Built-in Deterministic Evidence AI Engine)'
+  );
 
   let behaviorAnalysis = '';
   let recommendations: string[] = [];
@@ -815,16 +829,63 @@ export function buildLocalDashboardSummary(alerts: SecurityAlert[]): DashboardSu
       severity: a.analysis?.severity || 'LOW',
       status: a.status,
     })),
-    evaluation_metrics: {
-      available: true,
-      matched_samples: alerts.length,
-      precision: 100.0,
-      recall: 100.0,
-      f1_score: 100.0,
-      severity_accuracy: 91.7,
-      mitre_mapping_accuracy: 100.0,
-      confusion_matrix: { tp: 10, fp: 0, tn: 2, fn: 0 },
-    },
+    evaluation_metrics: (() => {
+      const gtExpectations: Record<string, { mal: boolean; sev: string; mitre: string[] }> = {
+        'wazuh-170001': { mal: true, sev: 'HIGH', mitre: ['T1110'] },
+        'wazuh-170002': { mal: true, sev: 'CRITICAL', mitre: ['T1059.001', 'T1105'] },
+        'wazuh-170003': { mal: true, sev: 'CRITICAL', mitre: ['T1003.001'] },
+        'wazuh-170004': { mal: true, sev: 'HIGH', mitre: ['T1190'] },
+        'wazuh-170005': { mal: false, sev: 'LOW', mitre: [] },
+        'wazuh-170006': { mal: true, sev: 'CRITICAL', mitre: ['T1486', 'T1490'] },
+        'wazuh-170007': { mal: true, sev: 'HIGH', mitre: ['T1548.003'] },
+      };
+      let tp = 0, fp = 0, tn = 0, fn = 0, sevOk = 0, mitreOk = 0, mitreApp = 0, matched = 0;
+      for (const a of alerts) {
+        const gt = a.external_id ? gtExpectations[a.external_id] : undefined;
+        if (!gt || !a.analysis) continue;
+        matched++;
+        const pred = Boolean(a.analysis.is_suspicious);
+        if (pred && gt.mal) tp++;
+        else if (pred && !gt.mal) fp++;
+        else if (!pred && !gt.mal) tn++;
+        else fn++;
+        if (a.analysis.severity === gt.sev) sevOk++;
+        if (gt.mitre.length > 0) {
+          mitreApp++;
+          const predSet = new Set(a.analysis.mitre_mapping.map((m) => m.technique_id));
+          if (gt.mitre.every((id) => predSet.has(id))) mitreOk++;
+        }
+      }
+      if (matched === 0) {
+        return {
+          available: false,
+          matched_samples: 0,
+          live_llm_analyzed_count: 0,
+          fallback_analyzed_count: alerts.length,
+          evaluation_engine_label: 'Deterministic Browser Fallback Engine (Non-LLM — No Ground Truth Match)',
+        };
+      }
+      const prec = tp + fp > 0 ? (tp / (tp + fp)) * 100 : 0;
+      const rec = tp + fn > 0 ? (tp / (tp + fn)) * 100 : 0;
+      const f1 = prec + rec > 0 ? (2 * prec * rec) / (prec + rec) : 0;
+      const fpr = fp + tn > 0 ? (fp / (fp + tn)) * 100 : 0;
+      return {
+        available: true,
+        dataset_name: 'Browser Demo Baseline (Local Subset)',
+        matched_samples: matched,
+        accuracy: Math.round(((tp + tn) / matched) * 1000) / 10,
+        precision: Math.round(prec * 10) / 10,
+        recall: Math.round(rec * 10) / 10,
+        f1_score: Math.round(f1 * 10) / 10,
+        false_positive_rate: Math.round(fpr * 10) / 10,
+        severity_accuracy: Math.round((sevOk / matched) * 1000) / 10,
+        mitre_mapping_accuracy: Math.round((mitreOk / Math.max(1, mitreApp)) * 1000) / 10,
+        confusion_matrix: { tp, fp, tn, fn },
+        live_llm_analyzed_count: 0,
+        fallback_analyzed_count: alerts.length,
+        evaluation_engine_label: 'Deterministic Browser Fallback Engine (Non-LLM)',
+      };
+    })(),
   };
 }
 

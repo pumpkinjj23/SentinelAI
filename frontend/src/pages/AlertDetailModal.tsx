@@ -106,6 +106,17 @@ export const AlertDetailModal: React.FC<{
             <span className="text-xs text-slate-600 dark:text-slate-300 font-mono">
               Source: {alert.source} | Rule #{alert.rule_id} (Level {alert.rule_level}) | ซ้ำ: {alert.occurrence_count} ครั้ง
             </span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
+                /^(openai|gemini|ollama):/i.test(an.ai_provider || '')
+                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200'
+                  : 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-500/20 dark:text-amber-200'
+              }`}
+            >
+              {/^(openai|gemini|ollama):/i.test(an.ai_provider || '')
+                ? `Live LLM (${an.ai_provider})`
+                : `Fallback Engine (Non-LLM: ${an.ai_provider})`}
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <button

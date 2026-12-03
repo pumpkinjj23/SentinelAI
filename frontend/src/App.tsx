@@ -120,9 +120,9 @@ export function App() {
   const [activePage, setActivePage] = useState<PageId>('dashboard');
 
   const [currentUser] = useState<SOCUserIdentity>({
-    id: 'usr-owner-001',
-    email: 'owner@sentinelai.soc',
-    display_name: 'SOC Analyst',
+    id: 'temp-session-analyst',
+    email: 'temp-session@sentinelai.local',
+    display_name: 'Temp Session Analyst (Anonymous)',
   });
   const [workspaces, setWorkspaces] = useState<WorkspaceInfo[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>('ws-default-001');

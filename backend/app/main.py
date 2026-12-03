@@ -1,4 +1,7 @@
+from collections import defaultdict, deque
 import json
+import logging
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, Request
@@ -107,15 +110,66 @@ app.add_middleware(
 )
 
 
+api_logger = logging.getLogger("sentinelai.api")
+if not api_logger.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
+    api_logger.addHandler(_handler)
+    api_logger.setLevel(logging.INFO)
+
+_RATE_LIMIT_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
+
+
+def reset_rate_limiter() -> None:
+    _RATE_LIMIT_BUCKETS.clear()
+
+
 @app.middleware("http")
 async def security_guard_and_headers(request: Request, call_next):
+    start_time = time.perf_counter()
+    client_ip = request.client.host if request.client else "unknown"
+
+    # Sliding-window per-client rate limiting for API endpoints
+    limit = max(0, int(getattr(settings, "RATE_LIMIT_PER_MINUTE", 300)))
+    if limit > 0 and request.url.path.startswith("/api"):
+        now = time.monotonic()
+        bucket = _RATE_LIMIT_BUCKETS[client_ip]
+        while bucket and now - bucket[0] > 60.0:
+            bucket.popleft()
+        if len(bucket) >= limit:
+            api_logger.warning(
+                "rate_limit_exceeded client=%s path=%s limit=%s",
+                client_ip,
+                request.url.path,
+                limit,
+            )
+            return JSONResponse(
+                status_code=429,
+                headers={"Retry-After": "60"},
+                content={"detail": f"Rate limit exceeded ({limit} requests/minute). Please retry shortly."},
+            )
+        bucket.append(now)
+
     # Optional static API token guard when API_AUTH_TOKEN is configured
     if settings.API_AUTH_TOKEN and request.url.path.startswith("/api"):
         token = request.headers.get("X-API-Key") or request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
         if token != settings.API_AUTH_TOKEN:
+            api_logger.warning("unauthorized_api_token client=%s path=%s", client_ip, request.url.path)
             return JSONResponse(status_code=401, content={"detail": "Unauthorized: invalid or missing API token"})
 
     response = await call_next(request)
+    duration_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+    if request.url.path.startswith("/api"):
+        session_prefix = (request.headers.get("X-Session-Token") or "")[:8] or "none"
+        api_logger.info(
+            "method=%s path=%s status=%s client=%s session=%s duration_ms=%.2f",
+            request.method,
+            request.url.path,
+            response.status_code,
+            client_ip,
+            session_prefix,
+            duration_ms,
+        )
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"

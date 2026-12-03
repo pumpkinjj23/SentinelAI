@@ -82,6 +82,9 @@ export interface IOCIndicator {
   source: string;
   tags: string[];
   details: string;
+  source_tier?: string;
+  is_live?: boolean;
+  checked_at?: string;
 }
 
 export interface ScoringFactor {
@@ -201,13 +204,21 @@ export interface DashboardSummary {
   }[];
   evaluation_metrics: {
     available: boolean;
+    dataset_name?: string;
     matched_samples?: number;
+    accuracy?: number;
     precision?: number;
     recall?: number;
     f1_score?: number;
+    false_positive_rate?: number;
     severity_accuracy?: number;
     mitre_mapping_accuracy?: number;
     confusion_matrix?: { tp: number; fp: number; tn: number; fn: number };
+    false_positive_ids?: string[];
+    false_negative_ids?: string[];
+    live_llm_analyzed_count?: number;
+    fallback_analyzed_count?: number;
+    evaluation_engine_label?: string;
   };
 }
 

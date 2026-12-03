@@ -21497,9 +21497,9 @@ function App() {
     const [darkMode, setDarkMode] = (0, react_1.useState)(false);
     const [activePage, setActivePage] = (0, react_1.useState)('dashboard');
     const [currentUser] = (0, react_1.useState)({
-        id: 'usr-owner-001',
-        email: 'owner@sentinelai.soc',
-        display_name: 'SOC Analyst',
+        id: 'temp-session-analyst',
+        email: 'temp-session@sentinelai.local',
+        display_name: 'Temp Session Analyst (Anonymous)',
     });
     const [workspaces, setWorkspaces] = (0, react_1.useState)([]);
     const [activeWorkspaceId, setActiveWorkspaceId] = (0, react_1.useState)('ws-default-001');
@@ -22799,7 +22799,12 @@ const AlertDetailModal = ({ alert, onClose, onUpdated }) => {
                         alert.rule_level,
                         ") | \u0E0B\u0E49\u0E33: ",
                         alert.occurrence_count,
-                        " \u0E04\u0E23\u0E31\u0E49\u0E07")),
+                        " \u0E04\u0E23\u0E31\u0E49\u0E07"),
+                    react_1.default.createElement("span", { className: `px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${/^(openai|gemini|ollama):/i.test(an.ai_provider || '')
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200'
+                            : 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-500/20 dark:text-amber-200'}` }, /^(openai|gemini|ollama):/i.test(an.ai_provider || '')
+                        ? `Live LLM (${an.ai_provider})`
+                        : `Fallback Engine (Non-LLM: ${an.ai_provider})`)),
                 react_1.default.createElement("div", { className: "flex items-center gap-2" },
                     react_1.default.createElement("button", { onClick: handleGenerateReport, disabled: loadingReport, className: "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer" },
                         react_1.default.createElement(lucide_react_1.FileText, { className: "w-4 h-4" }),
@@ -23098,9 +23103,13 @@ const AlertDetailPage = ({ alerts, selectedAlert, userEmail, userRole = 'OWNER',
                         an.incident_type),
                     react_1.default.createElement(SeverityBadge_1.SeverityBadge, { severity: an.severity }),
                     react_1.default.createElement(SeverityBadge_1.StatusBadge, { status: activeAlert.status }),
-                    react_1.default.createElement("span", { className: "px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/40 whitespace-nowrap" },
-                        "AI Analysis: ",
-                        reanalyzing ? 'Processing...' : 'Completed'))),
+                    react_1.default.createElement("span", { className: `px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold border whitespace-nowrap ${/^(openai|gemini|ollama):/i.test(an.ai_provider || '')
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/40'
+                            : 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-400/40'}` }, reanalyzing
+                        ? 'AI Analysis: Processing...'
+                        : /^(openai|gemini|ollama):/i.test(an.ai_provider || '')
+                            ? `Live LLM: ${an.ai_provider}`
+                            : `Deterministic Fallback (Non-LLM): ${an.ai_provider || 'mock-evidence-engine'}`))),
             react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-700/80" },
                 react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2 min-w-0" },
                     react_1.default.createElement("label", { className: "text-sm font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap" }, "\u0E40\u0E25\u0E37\u0E2D\u0E01 Alert:"),
@@ -24958,8 +24967,13 @@ const MitreIntelPage = ({ alerts, summary, onSelectAlert }) => {
                                     ioc.confidence_score,
                                     "%)")),
                             react_1.default.createElement("td", { className: "py-3 px-3 max-w-md" },
-                                react_1.default.createElement("div", { className: "font-bold text-slate-900 dark:text-white" }, ioc.source),
-                                react_1.default.createElement("div", { className: "text-[11px] text-slate-600 dark:text-slate-300 truncate" }, ioc.details)),
+                                react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-1.5 font-bold text-slate-900 dark:text-white" },
+                                    react_1.default.createElement("span", null, ioc.source),
+                                    ioc.source_tier && (react_1.default.createElement("span", { className: "px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-[10px] text-slate-700 dark:text-slate-300" }, ioc.source_tier))),
+                                react_1.default.createElement("div", { className: "text-[11px] text-slate-600 dark:text-slate-300 truncate" }, ioc.details),
+                                ioc.checked_at && (react_1.default.createElement("div", { className: "text-[10px] font-mono text-slate-500 dark:text-slate-400" },
+                                    "Checked: ",
+                                    ioc.checked_at))),
                             react_1.default.createElement("td", { className: "py-3 px-3 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400" },
                                 ioc.alert.alert_code,
                                 " ->")))))))),
@@ -24967,15 +24981,20 @@ const MitreIntelPage = ({ alerts, summary, onSelectAlert }) => {
                 react_1.default.createElement("div", null,
                     react_1.default.createElement("span", { className: "text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400" }, "Section 6: Empirical Evaluation Metrics"),
                     react_1.default.createElement("h3", { className: "text-base font-bold text-slate-900 dark:text-white mt-1" }, "\u0E15\u0E32\u0E23\u0E32\u0E07 Confusion Matrix & \u0E04\u0E27\u0E32\u0E21\u0E41\u0E21\u0E48\u0E19\u0E22\u0E33\u0E23\u0E30\u0E1A\u0E1A"),
-                    react_1.default.createElement("p", { className: "text-xs font-medium text-slate-600 dark:text-slate-300 mt-1" }, "\u0E27\u0E31\u0E14\u0E1C\u0E25\u0E08\u0E23\u0E34\u0E07\u0E40\u0E17\u0E35\u0E22\u0E1A\u0E01\u0E31\u0E1A Ground-Truth Dataset (`datasets/ground_truth_eval.json`)"),
+                    react_1.default.createElement("p", { className: "text-xs font-medium text-slate-600 dark:text-slate-300 mt-1" }, evalMetrics?.dataset_name
+                        ? `Dataset: ${evalMetrics.dataset_name} (${evalMetrics.matched_samples ?? 0} samples)`
+                        : 'วัดผลเทียบกับ Ground-Truth Dataset ใน Workspace ปัจจุบัน'),
+                    evalMetrics?.evaluation_engine_label && (react_1.default.createElement("div", { className: "mt-2 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-400/30 text-[11px] font-bold text-amber-900 dark:text-amber-200" },
+                        "Engine: ",
+                        evalMetrics.evaluation_engine_label)),
                     react_1.default.createElement("div", { className: "grid grid-cols-2 gap-3 mt-4" },
                         react_1.default.createElement("div", { className: "p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-400/30 text-center" },
                             react_1.default.createElement("div", { className: "text-[11px] font-bold text-emerald-800 dark:text-emerald-300 uppercase" }, "True Positive (TP)"),
-                            react_1.default.createElement("div", { className: "text-2xl font-extrabold text-slate-900 dark:text-white mt-1" }, evalMetrics?.confusion_matrix?.tp ?? 10),
+                            react_1.default.createElement("div", { className: "text-2xl font-extrabold text-slate-900 dark:text-white mt-1" }, evalMetrics?.confusion_matrix?.tp ?? 0),
                             react_1.default.createElement("div", { className: "text-[10px] font-medium text-slate-600 dark:text-slate-300" }, "\u0E15\u0E23\u0E27\u0E08\u0E08\u0E31\u0E1A\u0E20\u0E31\u0E22\u0E04\u0E38\u0E01\u0E04\u0E32\u0E21\u0E08\u0E23\u0E34\u0E07\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07")),
                         react_1.default.createElement("div", { className: "p-3.5 rounded-2xl bg-sky-50 dark:bg-sky-500/15 border border-sky-300 dark:border-sky-400/30 text-center" },
                             react_1.default.createElement("div", { className: "text-[11px] font-bold text-sky-800 dark:text-sky-300 uppercase" }, "True Negative (TN)"),
-                            react_1.default.createElement("div", { className: "text-2xl font-extrabold text-slate-900 dark:text-white mt-1" }, evalMetrics?.confusion_matrix?.tn ?? 2),
+                            react_1.default.createElement("div", { className: "text-2xl font-extrabold text-slate-900 dark:text-white mt-1" }, evalMetrics?.confusion_matrix?.tn ?? 0),
                             react_1.default.createElement("div", { className: "text-[10px] font-medium text-slate-600 dark:text-slate-300" }, "\u0E04\u0E31\u0E14\u0E01\u0E23\u0E2D\u0E07\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E1B\u0E01\u0E15\u0E34\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07")),
                         react_1.default.createElement("div", { className: "p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-center" },
                             react_1.default.createElement("div", { className: "text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase" }, "False Positive (FP)"),
@@ -24985,26 +25004,31 @@ const MitreIntelPage = ({ alerts, summary, onSelectAlert }) => {
                             react_1.default.createElement("div", { className: "text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase" }, "False Negative (FN)"),
                             react_1.default.createElement("div", { className: "text-2xl font-extrabold text-slate-900 dark:text-white mt-1" }, evalMetrics?.confusion_matrix?.fn ?? 0),
                             react_1.default.createElement("div", { className: "text-[10px] font-medium text-slate-600 dark:text-slate-300" }, "\u0E20\u0E31\u0E22\u0E04\u0E38\u0E01\u0E04\u0E32\u0E21\u0E2B\u0E25\u0E38\u0E14\u0E23\u0E2D\u0E14")))),
-                react_1.default.createElement("div", { className: "p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5" },
+                react_1.default.createElement("div", { className: "p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5" }, evalMetrics?.available ? (react_1.default.createElement(react_1.default.Fragment, null,
                     react_1.default.createElement("div", { className: "flex justify-between" },
                         react_1.default.createElement("span", { className: "font-medium text-slate-700 dark:text-slate-300" }, "Precision / Recall / F1:"),
                         react_1.default.createElement("span", { className: "font-bold text-emerald-700 dark:text-emerald-400" },
-                            evalMetrics?.precision,
+                            evalMetrics.precision,
                             "% / ",
-                            evalMetrics?.recall,
+                            evalMetrics.recall,
                             "% / ",
-                            evalMetrics?.f1_score,
+                            evalMetrics.f1_score,
+                            "%")),
+                    react_1.default.createElement("div", { className: "flex justify-between" },
+                        react_1.default.createElement("span", { className: "font-medium text-slate-700 dark:text-slate-300" }, "False Positive Rate (FPR):"),
+                        react_1.default.createElement("span", { className: "font-bold text-slate-900 dark:text-white" },
+                            evalMetrics.false_positive_rate ?? 0,
                             "%")),
                     react_1.default.createElement("div", { className: "flex justify-between" },
                         react_1.default.createElement("span", { className: "font-medium text-slate-700 dark:text-slate-300" }, "Severity Accuracy:"),
                         react_1.default.createElement("span", { className: "font-bold text-slate-900 dark:text-white" },
-                            evalMetrics?.severity_accuracy,
+                            evalMetrics.severity_accuracy,
                             "%")),
                     react_1.default.createElement("div", { className: "flex justify-between" },
                         react_1.default.createElement("span", { className: "font-medium text-slate-700 dark:text-slate-300" }, "MITRE Mapping Accuracy:"),
                         react_1.default.createElement("span", { className: "font-bold text-sky-700 dark:text-sky-400" },
-                            evalMetrics?.mitre_mapping_accuracy,
-                            "%")))))));
+                            evalMetrics.mitre_mapping_accuracy,
+                            "%")))) : (react_1.default.createElement("div", { className: "text-slate-600 dark:text-slate-300 text-[11px]" }, "\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35 Alert \u0E17\u0E35\u0E48\u0E15\u0E23\u0E07\u0E01\u0E31\u0E1A\u0E0A\u0E38\u0E14 Ground Truth \u0E43\u0E19\u0E2B\u0E49\u0E2D\u0E07\u0E1B\u0E31\u0E08\u0E08\u0E38\u0E1A\u0E31\u0E19 (\u0E15\u0E31\u0E27\u0E40\u0E25\u0E02\u0E08\u0E30\u0E04\u0E33\u0E19\u0E27\u0E13\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E40\u0E21\u0E37\u0E48\u0E2D\u0E42\u0E2B\u0E25\u0E14 Dataset \u0E17\u0E35\u0E48\u0E21\u0E35 Ground Truth \u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19 \u0E44\u0E21\u0E48\u0E41\u0E2A\u0E14\u0E07\u0E04\u0E48\u0E32\u0E08\u0E33\u0E25\u0E2D\u0E07)")))))));
 };
 exports.MitreIntelPage = MitreIntelPage;
 
@@ -26049,11 +26073,10 @@ const Header = ({ darkMode, setDarkMode, alerts, onSelectAlert, onQuickSearch, l
                     "(",
                     activeWorkspace.workspace_code,
                     ")"))),
-            currentUser && (react_1.default.createElement("button", { type: "button", onClick: onOpenAccess, title: "\u0E04\u0E25\u0E34\u0E01\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E40\u0E1B\u0E25\u0E35\u0E48\u0E22\u0E19\u0E2D\u0E35\u0E40\u0E21\u0E25 / \u0E2D\u0E2D\u0E01\u0E08\u0E32\u0E01\u0E23\u0E30\u0E1A\u0E1A\u0E44\u0E1B\u0E2B\u0E19\u0E49\u0E32 Login", className: "inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 hover:bg-rose-100 dark:bg-emerald-500/15 dark:hover:bg-rose-500/25 border border-emerald-300 dark:border-emerald-400/40 text-xs font-bold text-emerald-900 dark:text-emerald-200 cursor-pointer" },
+            currentUser && (react_1.default.createElement("button", { type: "button", onClick: onOpenAccess, title: "\u0E42\u0E2B\u0E21\u0E14 Temporary Session (\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E41\u0E22\u0E01\u0E15\u0E32\u0E21 Browser Session Token)", className: "inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 border border-emerald-300 dark:border-emerald-400/40 text-xs font-bold text-emerald-900 dark:text-emerald-200 cursor-pointer" },
                 react_1.default.createElement(lucide_react_1.MailCheck, { className: "w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" }),
-                react_1.default.createElement("span", { className: "truncate max-w-[140px]" }, currentUser.email),
-                react_1.default.createElement("span", { className: "px-1.5 py-0.2 rounded bg-emerald-600 text-white font-mono text-[10px]" }, activeWorkspace?.current_user_role || 'OWNER'),
-                react_1.default.createElement("span", { className: "text-[10px] underline ml-0.5" }, "\u0E40\u0E1B\u0E25\u0E35\u0E48\u0E22\u0E19\u0E2D\u0E35\u0E40\u0E21\u0E25"))),
+                react_1.default.createElement("span", { className: "truncate max-w-[170px]" }, currentUser.display_name),
+                react_1.default.createElement("span", { className: "px-1.5 py-0.2 rounded bg-emerald-600 text-white font-mono text-[10px]" }, "SESSION_TOKEN"))),
             latestNotification && (react_1.default.createElement("div", { className: "inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-100 text-blue-900 border border-blue-300 dark:bg-blue-800/30 dark:text-blue-200 dark:border-blue-500/40 text-xs font-bold" },
                 react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-3.5 h-3.5 shrink-0" }),
                 react_1.default.createElement("span", { className: "truncate max-w-xs" }, latestNotification)))),
@@ -27183,6 +27206,7 @@ function buildAlertFromPayload(rawInput, idNum) {
         ? ruleObj.groups.map((g) => String(g).toLowerCase())
         : [];
     // IOC Enrichment (only from real network/host indicators, never fabricated from agent.ip)
+    const checkedAt = new Date().toISOString();
     const iocs = [];
     for (const candidate of [srcIp, dstIp, domain, fileHash]) {
         if (!candidate)
@@ -27197,6 +27221,9 @@ function buildAlertFromPayload(rawInput, idNum) {
                 source: intel.src,
                 tags: ['threat-intel'],
                 details: intel.details,
+                source_tier: 'CURATED_THREAT_INTEL',
+                is_live: false,
+                checked_at: checkedAt,
             });
         }
     }
@@ -27206,10 +27233,17 @@ function buildAlertFromPayload(rawInput, idNum) {
             indicator_type: 'ip',
             value: srcIp,
             reputation: internal ? 'INTERNAL' : 'SUSPICIOUS',
-            confidence_score: internal ? 10 : 65,
-            source: 'Internal Asset & Heuristic Feed',
-            tags: ['network-telemetry'],
-            details: `Observed network traffic originating from ${srcIp}.`,
+            confidence_score: internal ? 10 : 30,
+            source: internal
+                ? 'Internal Asset Inventory (RFC1918)'
+                : 'Browser Fallback Unverified IP Notice (No Live Feed)',
+            tags: internal ? ['internal-subnet'] : ['external-ip', 'unverified-no-live-feed'],
+            details: internal
+                ? `Internal RFC1918 IP address (${srcIp}).`
+                : `External IP (${srcIp}) not verified against live Threat Intel feed in offline fallback mode.`,
+            source_tier: internal ? 'INTERNAL_NETWORK' : 'HEURISTIC_UNVERIFIED',
+            is_live: false,
+            checked_at: checkedAt,
         });
     }
     // MITRE Mapping (only from explicit Wazuh rule.mitre STIX tags or verified behavioral indicators)
@@ -27380,6 +27414,7 @@ function buildAlertFromPayload(rawInput, idNum) {
         citations.push('[IOC Enrichment Status] No IOC indicators were provided in the source alert. External IOC validation was not performed.');
     }
     citations.push(`[MITRE ATT&CK STIX] ${mitre.map((m) => `${m.technique_id} (${m.name})`).join(', ')}`);
+    citations.push('[AI Execution Mode] DETERMINISTIC_FALLBACK (Non-LLM: Built-in Deterministic Evidence AI Engine)');
     let behaviorAnalysis = '';
     let recommendations = [];
     if (incidentType.startsWith('System Configuration Change') || eventId === '7040' || ruleId === '61104') {
@@ -27609,16 +27644,70 @@ function buildLocalDashboardSummary(alerts) {
             severity: a.analysis?.severity || 'LOW',
             status: a.status,
         })),
-        evaluation_metrics: {
-            available: true,
-            matched_samples: alerts.length,
-            precision: 100.0,
-            recall: 100.0,
-            f1_score: 100.0,
-            severity_accuracy: 91.7,
-            mitre_mapping_accuracy: 100.0,
-            confusion_matrix: { tp: 10, fp: 0, tn: 2, fn: 0 },
-        },
+        evaluation_metrics: (() => {
+            const gtExpectations = {
+                'wazuh-170001': { mal: true, sev: 'HIGH', mitre: ['T1110'] },
+                'wazuh-170002': { mal: true, sev: 'CRITICAL', mitre: ['T1059.001', 'T1105'] },
+                'wazuh-170003': { mal: true, sev: 'CRITICAL', mitre: ['T1003.001'] },
+                'wazuh-170004': { mal: true, sev: 'HIGH', mitre: ['T1190'] },
+                'wazuh-170005': { mal: false, sev: 'LOW', mitre: [] },
+                'wazuh-170006': { mal: true, sev: 'CRITICAL', mitre: ['T1486', 'T1490'] },
+                'wazuh-170007': { mal: true, sev: 'HIGH', mitre: ['T1548.003'] },
+            };
+            let tp = 0, fp = 0, tn = 0, fn = 0, sevOk = 0, mitreOk = 0, mitreApp = 0, matched = 0;
+            for (const a of alerts) {
+                const gt = a.external_id ? gtExpectations[a.external_id] : undefined;
+                if (!gt || !a.analysis)
+                    continue;
+                matched++;
+                const pred = Boolean(a.analysis.is_suspicious);
+                if (pred && gt.mal)
+                    tp++;
+                else if (pred && !gt.mal)
+                    fp++;
+                else if (!pred && !gt.mal)
+                    tn++;
+                else
+                    fn++;
+                if (a.analysis.severity === gt.sev)
+                    sevOk++;
+                if (gt.mitre.length > 0) {
+                    mitreApp++;
+                    const predSet = new Set(a.analysis.mitre_mapping.map((m) => m.technique_id));
+                    if (gt.mitre.every((id) => predSet.has(id)))
+                        mitreOk++;
+                }
+            }
+            if (matched === 0) {
+                return {
+                    available: false,
+                    matched_samples: 0,
+                    live_llm_analyzed_count: 0,
+                    fallback_analyzed_count: alerts.length,
+                    evaluation_engine_label: 'Deterministic Browser Fallback Engine (Non-LLM — No Ground Truth Match)',
+                };
+            }
+            const prec = tp + fp > 0 ? (tp / (tp + fp)) * 100 : 0;
+            const rec = tp + fn > 0 ? (tp / (tp + fn)) * 100 : 0;
+            const f1 = prec + rec > 0 ? (2 * prec * rec) / (prec + rec) : 0;
+            const fpr = fp + tn > 0 ? (fp / (fp + tn)) * 100 : 0;
+            return {
+                available: true,
+                dataset_name: 'Browser Demo Baseline (Local Subset)',
+                matched_samples: matched,
+                accuracy: Math.round(((tp + tn) / matched) * 1000) / 10,
+                precision: Math.round(prec * 10) / 10,
+                recall: Math.round(rec * 10) / 10,
+                f1_score: Math.round(f1 * 10) / 10,
+                false_positive_rate: Math.round(fpr * 10) / 10,
+                severity_accuracy: Math.round((sevOk / matched) * 1000) / 10,
+                mitre_mapping_accuracy: Math.round((mitreOk / Math.max(1, mitreApp)) * 1000) / 10,
+                confusion_matrix: { tp, fp, tn, fn },
+                live_llm_analyzed_count: 0,
+                fallback_analyzed_count: alerts.length,
+                evaluation_engine_label: 'Deterministic Browser Fallback Engine (Non-LLM)',
+            };
+        })(),
     };
 }
 function localIngestPayloads(items) {
@@ -28077,9 +28166,18 @@ function exportPrintableRemediationReport(alertsToExport, reportTitle, summary) 
         const remediationList = an.recommendations
             .map((rec) => `<li style="margin-bottom:6px;padding:8px 12px;background:#ecfdf5;border-left:4px solid #059669;border-radius:6px;font-weight:700;color:#064e3b;word-break:break-word;">${escapeHtml(rec.replace(/^\d+\.\s*/, ''))}</li>`)
             .join('');
+        const isLiveLlm = /^(openai|gemini|ollama):/i.test(an.ai_provider || '');
+        const aiModeBadgeText = isLiveLlm
+            ? `Live LLM: ${an.ai_provider}`
+            : `Deterministic Fallback (Non-LLM: ${an.ai_provider || 'mock-evidence-engine'})`;
+        const aiModeColors = isLiveLlm
+            ? { bg: '#ecfdf5', text: '#065f46', border: '#10b981' }
+            : { bg: '#fef3c7', text: '#92400e', border: '#f59e0b' };
         const iocList = an.ioc_results.length > 0
             ? an.ioc_results
-                .map((ioc) => `<li style="margin-bottom:3px;word-break:break-all;"><strong>[${escapeHtml(ioc.indicator_type.toUpperCase())}] ${escapeHtml(ioc.value)}</strong> — สถานะ: <strong>${escapeHtml(ioc.reputation)} (${ioc.confidence_score}%)</strong> | <span style="word-break:break-word;">${escapeHtml(ioc.details)}</span></li>`)
+                .map((ioc) => `<li style="margin-bottom:3px;word-break:break-all;"><strong>[${escapeHtml(ioc.indicator_type.toUpperCase())}] ${escapeHtml(ioc.value)}</strong> — สถานะ: <strong>${escapeHtml(ioc.reputation)} (${ioc.confidence_score}%)</strong> · <span style="font-family:monospace;font-size:11px;">${escapeHtml(ioc.source_tier || (ioc.is_live ? 'LIVE_API' : 'CURATED_OR_HEURISTIC'))}</span>${ioc.checked_at
+                ? ` · <span style="font-family:monospace;font-size:10.5px;color:#475569;">Checked: ${escapeHtml(ioc.checked_at)}</span>`
+                : ''} | <span style="word-break:break-word;">${escapeHtml(ioc.details)}</span></li>`)
                 .join('')
             : '<li style="color:#475569;"><strong>No IOC indicators were provided in the source alert. External IOC validation was not performed.</strong><br/><span style="font-size:11.5px;">(ไม่พบตัวบ่งชี้ IOC เช่น IP/Domain/Hash ใน Alert ต้นทาง จึงไม่ได้ส่งตรวจสอบ Threat Intel ภายนอก)</span></li>';
         const scoringBreakdownHtml = (an.scoring_breakdown || []).length > 0
@@ -28116,6 +28214,9 @@ function exportPrintableRemediationReport(alertsToExport, reportTitle, summary) 
             </span>
             <span style="display:inline-block;white-space:nowrap;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:${stBadgeStyle.bg};color:${stBadgeStyle.text};border:1px solid ${stBadgeStyle.border};">
               สถานะ: ${escapeHtml(statusLabel)}
+            </span>
+            <span style="display:inline-block;white-space:nowrap;font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:999px;background:${aiModeColors.bg};color:${aiModeColors.text};border:1px solid ${aiModeColors.border};">
+              ${escapeHtml(aiModeBadgeText)}
             </span>
           </div>
         </div>

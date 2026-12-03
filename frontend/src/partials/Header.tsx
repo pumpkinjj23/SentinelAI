@@ -157,15 +157,14 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onOpenAccess}
-            title="คลิกเพื่อเปลี่ยนอีเมล / ออกจากระบบไปหน้า Login"
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 hover:bg-rose-100 dark:bg-emerald-500/15 dark:hover:bg-rose-500/25 border border-emerald-300 dark:border-emerald-400/40 text-xs font-bold text-emerald-900 dark:text-emerald-200 cursor-pointer"
+            title="โหมด Temporary Session (ข้อมูลแยกตาม Browser Session Token)"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 border border-emerald-300 dark:border-emerald-400/40 text-xs font-bold text-emerald-900 dark:text-emerald-200 cursor-pointer"
           >
             <MailCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span className="truncate max-w-[140px]">{currentUser.email}</span>
+            <span className="truncate max-w-[170px]">{currentUser.display_name}</span>
             <span className="px-1.5 py-0.2 rounded bg-emerald-600 text-white font-mono text-[10px]">
-              {activeWorkspace?.current_user_role || 'OWNER'}
+              SESSION_TOKEN
             </span>
-            <span className="text-[10px] underline ml-0.5">เปลี่ยนอีเมล</span>
           </button>
         )}
 
