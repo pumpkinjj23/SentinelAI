@@ -1760,7 +1760,17 @@ def generate_incident_report(
     ioc_lines = "\n".join(
         f"- **{i['indicator_type'].upper()}**: `{i['value']}` | Reputation: **{i['reputation']}** ({i['confidence_score']}%) | Source: {i['source']}\n  - Details: {i['details']}"
         for i in an.ioc_results
-    ) or "- No external IOCs extracted"
+    ) or "- No IOC indicators were provided in the source alert. External IOC validation was not performed."
+
+    scoring_lines = "\n".join(
+        f"  - `{b.get('factor', 'Factor')}`: **{int(b.get('points', 0)):+d} pts** — {b.get('reason', '')}"
+        for b in (an.scoring_breakdown or [])
+    ) or "  - No scoring breakdown recorded"
+    rec_heading = (
+        "## 5. แนวทางแก้ไขที่ผ่านการอนุมัติแล้ว (Approved Remediation & Action Plan)"
+        if alert.status == "APPROVED"
+        else "## 5. ขั้นตอนการตรวจสอบและแนวทางแก้ไขแนะนำ (Recommended Investigation & Remediation Actions)"
+    )
 
     rec_lines = "\n".join(f"- {r}" for r in an.recommendations)
     cite_lines = "\n".join(f"- {c}" for c in an.evidence_citations)
@@ -1774,6 +1784,7 @@ def generate_incident_report(
     )
 
     raw_payload = alert.raw_payload if isinstance(alert.raw_payload, dict) else {}
+    raw_source_ts = raw_payload.get("timestamp") or raw_payload.get("@timestamp")
     agent_obj = raw_payload.get("agent") if isinstance(raw_payload.get("agent"), dict) else {}
     data_obj = raw_payload.get("data") if isinstance(raw_payload.get("data"), dict) else {}
     win_system = (data_obj.get("win") or {}).get("system") if isinstance(data_obj.get("win"), dict) else {}
@@ -1788,6 +1799,11 @@ def generate_incident_report(
         if (alert.src_ip or alert.dst_ip)
         else f"Endpoint Telemetry Only (`{alert.protocol or 'Host Log'}`)"
     )
+    ts_display = (
+        f"`{raw_source_ts}` (UTC: `{alert.timestamp.isoformat()}`)"
+        if raw_source_ts
+        else f"`{alert.timestamp.isoformat()}`"
+    )
 
     markdown_report = f"""# SentinelAI Security Incident Triage Report
 > **Report Standard:** Every Report Must Be Evidence-Based, Traceable, and Analyst-Reviewed
@@ -1795,7 +1811,7 @@ def generate_incident_report(
 **Alert Code:** `{alert.alert_code}` | **External ID:** `{alert.external_id or 'N/A'}`
 **Current Status:** `{alert.status}` | **Source:** `{alert.source}`
 **Rule ID / Level:** `#{alert.rule_id}` (`Level {alert.rule_level}/16`) | **Windows Event ID:** `{event_id_label}`
-**Event Timestamp:** `{alert.timestamp.isoformat()}`
+**Event Timestamp:** {ts_display}
 **Target Host:** `{alert.hostname}` | **Agent:** `{agent_label}` | **User:** `{alert.username or 'N/A'}`
 **Network Flow:** {network_flow_label}
 
@@ -1809,10 +1825,12 @@ def generate_incident_report(
 
 ---
 
-## 2. ระดับความเสี่ยง และ 3. เหตุผลประกอบ (Risk Score & Justification)
+## 2. ระดับความเสี่ยง และ 3. เหตุผลประกอบ (SentinelAI Internal Risk Score & Justification)
 - **Severity:** `{an.severity}`
-- **Risk Score:** `{an.risk_score} / 100`
+- **SentinelAI Internal Risk Score:** `{an.risk_score} / 100` *(Computed by SentinelAI Rule Engine — not a native Wazuh score)*
 - **Incident Category:** `{an.incident_type}`
+- **เกณฑ์การคำนวณคะแนน (Scoring Breakdown):**
+{scoring_lines}
 - **คำอธิบายประกอบ:** {an.risk_justification}
 
 ---
@@ -1822,7 +1840,7 @@ def generate_incident_report(
 
 ---
 
-## 5. ขั้นตอนที่ SOC Analyst ควรตรวจสอบต่อ (Actionable Recommendations)
+{rec_heading}
 {rec_lines}
 
 ---
@@ -1854,7 +1872,7 @@ def generate_incident_report(
         "incident_type": an.incident_type,
         "five_questions": {
             "q1_what_happened": an.ai_summary,
-            "q2_risk_level": f"{an.severity} ({an.risk_score}/100)",
+            "q2_risk_level": f"{an.severity} (SentinelAI Internal Risk Score: {an.risk_score}/100)",
             "q3_why_this_risk": an.risk_justification,
             "q4_mitre_techniques": an.mitre_mapping,
             "q5_next_investigation_steps": an.recommendations,

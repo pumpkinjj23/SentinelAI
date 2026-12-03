@@ -1,5 +1,5 @@
 import { DashboardSummary, SecurityAlert } from '../types';
-import { formatThaiDateTime } from './formatDateTime';
+import { formatThaiDateTime, formatThaiDateTimeWithSeconds } from './formatDateTime';
 
 const STATUS_THAI_LABEL: Record<string, string> = {
   PENDING_REVIEW: 'รอตรวจสอบ (Pending Review)',
@@ -94,7 +94,7 @@ export function exportAlertsToCSV(alerts: SecurityAlert[], filenamePrefix = 'Sen
           <td style="border:1px solid #cbd5e1;padding:8px;background:#f0fdf4;color:#064e3b;line-height:1.5;">${remediationHtml}</td>
           <td style="border:1px solid #cbd5e1;padding:8px;font-weight:bold;color:#334155;">${escapeHtml(reviewedBy)}</td>
           <td style="border:1px solid #cbd5e1;padding:8px;color:#334155;">${escapeHtml(reviewComment)}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;font-family:Consolas,monospace;color:#475569;white-space:nowrap;">${escapeHtml(formatThaiDateTime(a.timestamp))}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px;font-family:Consolas,monospace;color:#475569;white-space:nowrap;">${escapeHtml(formatThaiDateTimeWithSeconds(a.timestamp))}</td>
         </tr>`;
     })
     .join('');
@@ -161,7 +161,7 @@ export function exportAlertsToCSV(alerts: SecurityAlert[], filenamePrefix = 'Sen
       <th style="border:1px solid #334155;padding:10px 8px;width:110px;">รหัสแจ้งเตือน<br/>(Alert ID)</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:160px;">สถานะการอนุมัติ<br/>(Status)</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:110px;">ระดับความรุนแรง<br/>(Severity)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:120px;">คะแนนความเสี่ยง<br/>(Risk Score)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;width:130px;">SentinelAI Internal<br/>Risk Score</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:220px;">ประเภทภัยคุกคาม<br/>(Incident Type)</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:150px;">เครื่องเป้าหมาย<br/>(Hostname)</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:125px;">Source IP</th>
@@ -169,7 +169,7 @@ export function exportAlertsToCSV(alerts: SecurityAlert[], filenamePrefix = 'Sen
       <th style="border:1px solid #334155;padding:10px 8px;width:130px;">บัญชีผู้ใช้<br/>(Username)</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:210px;">MITRE ATT&amp;CK</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:300px;">สรุปเหตุการณ์จาก AI<br/>(AI Summary)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:340px;">วิธีแก้ไขและขั้นตอนการตรวจสอบ<br/>(Remediation Steps)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;width:340px;">ขั้นตอนการตรวจสอบ / วิธีแก้ไข<br/>(Recommended / Approved Actions)</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:150px;">ผู้ตรวจสอบล่าสุด<br/>(Reviewed By)</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:220px;">ความคิดเห็นการอนุมัติ<br/>(Approval Comment)</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:165px;">วันเวลาที่เกิดเหตุ<br/>(Timestamp)</th>
@@ -275,7 +275,28 @@ export function exportPrintableRemediationReport(
                   }%)</strong> | <span style="word-break:break-word;">${escapeHtml(ioc.details)}</span></li>`
               )
               .join('')
-          : '<li>ไม่พบ IOC ภายนอก (ไม่มีหลักฐานการโจมตีจากเครือข่ายภายนอก)</li>';
+          : '<li style="color:#475569;"><strong>No IOC indicators were provided in the source alert. External IOC validation was not performed.</strong><br/><span style="font-size:11.5px;">(ไม่พบตัวบ่งชี้ IOC เช่น IP/Domain/Hash ใน Alert ต้นทาง จึงไม่ได้ส่งตรวจสอบ Threat Intel ภายนอก)</span></li>';
+
+      const scoringBreakdownHtml =
+        (an.scoring_breakdown || []).length > 0
+          ? an.scoring_breakdown
+              .map(
+                (b) =>
+                  `<li style="margin-bottom:2px;"><strong>${escapeHtml(b.factor)}</strong> (<span style="font-family:monospace;font-weight:800;">${
+                    b.points >= 0 ? `+${b.points}` : b.points
+                  } pts</span>) — ${escapeHtml(b.reason)}</li>`
+              )
+              .join('')
+          : '<li>ใช้ระดับคะแนนพื้นฐานจาก SIEM Rule Engine</li>';
+
+      const isApproved = a.status === 'APPROVED';
+      const remediationSectionTitle = isApproved
+        ? 'วิธีแก้ไขและแนวทางการดำเนินการที่อนุมัติแล้ว (Approved Remediation & Action Plan)'
+        : 'ขั้นตอนการตรวจสอบและแนวทางแก้ไขแนะนำ (Recommended Investigation & Remediation Actions)';
+
+      const rawSourceTs = rawPayload.timestamp ? String(rawPayload.timestamp) : '';
+      const eventTimeFormatted = formatThaiDateTimeWithSeconds(rawSourceTs || a.timestamp);
+      const eventTimeEvidence = rawSourceTs || a.timestamp;
 
       const citationsList =
         (an.evidence_citations || []).length > 0
@@ -285,7 +306,11 @@ export function exportPrintableRemediationReport(
                   `<li style="margin-bottom:3px;font-family:monospace;font-size:11.5px;word-break:break-word;">${escapeHtml(c)}</li>`
               )
               .join('')
-          : `<li style="font-family:monospace;font-size:11.5px;">${escapeHtml(a.raw_log)}</li>`;
+          : `<li style="font-family:monospace;font-size:11.5px;">[Event Timestamp Evidence] Raw='${escapeHtml(
+              eventTimeEvidence
+            )}' | Thai='${escapeHtml(eventTimeFormatted)}'</li><li style="font-family:monospace;font-size:11.5px;">${escapeHtml(
+              a.raw_log
+            )}</li>`;
 
       // Note: Do NOT put page-break-inside:avoid on the outer card so it never gets pushed off Page 1!
       // If there are multiple alerts, start subsequent alerts on a new page cleanly.
@@ -301,7 +326,7 @@ export function exportPrintableRemediationReport(
           </div>
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
             <span style="display:inline-block;white-space:nowrap;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:${sevStyle.bg};color:${sevStyle.text};border:1px solid ${sevStyle.border};">
-              Severity: ${escapeHtml(an.severity)} (${an.risk_score}/100)
+              Severity: ${escapeHtml(an.severity)} | SentinelAI Internal Risk Score: ${an.risk_score}/100
             </span>
             <span style="display:inline-block;white-space:nowrap;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:${stBadgeStyle.bg};color:${stBadgeStyle.text};border:1px solid ${stBadgeStyle.border};">
               สถานะ: ${escapeHtml(statusLabel)}
@@ -320,7 +345,7 @@ export function exportPrintableRemediationReport(
             <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>Rule ID / Level:</strong><br/>#${escapeHtml(a.rule_id || 'N/A')} (Level ${a.rule_level}/16)</td>
             <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>Windows Event ID:</strong><br/>${escapeHtml(eventIdStr)}</td>
             <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>Agent Metadata:</strong><br/>${escapeHtml(agentText)}</td>
-            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>เวลาเกิดเหตุ (Event Time):</strong><br/>${escapeHtml(formatThaiDateTime(a.timestamp))}</td>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>เวลาเกิดเหตุ (Event Time):</strong><br/>${escapeHtml(eventTimeFormatted)}<br/><span style="font-family:monospace;font-size:10.5px;color:#475569;">${escapeHtml(eventTimeEvidence)}</span></td>
           </tr>
         </table>
 
@@ -333,13 +358,18 @@ export function exportPrintableRemediationReport(
         </div>
 
         <div style="margin-bottom:10px;">
-          <h4 style="margin:0 0 4px 0;font-size:13.5px;color:#0f172a;">เหตุผลประกอบระดับความเสี่ยง และผลการตรวจ IOC</h4>
-          <p style="margin:0 0 4px 0;font-size:12.5px;line-height:1.5;color:#334155;word-break:break-word;">${escapeHtml(an.risk_justification)}</p>
-          <ul style="margin:4px 0 0 18px;padding:0;font-size:12px;color:#334155;">${iocList}</ul>
+          <h4 style="margin:0 0 4px 0;font-size:13.5px;color:#0f172a;">SentinelAI Internal Risk Score (${an.risk_score}/100 — ${escapeHtml(an.severity)}) และผลการตรวจ IOC</h4>
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 12px;margin-bottom:6px;font-size:12px;color:#334155;">
+            <div style="margin-bottom:4px;"><strong>หมายเหตุการคำนวณ:</strong> คะแนนนี้คำนวณโดย <strong>SentinelAI Rule Engine</strong> (สเกล 0–100) จาก SIEM Rule Level, IOC Threat Intel, MITRE ATT&amp;CK และพฤติกรรม — <em>ไม่ใช่คะแนน Risk Score จาก Wazuh โดยตรง</em></div>
+            <ul style="margin:2px 0 4px 18px;padding:0;">${scoringBreakdownHtml}</ul>
+            <div style="color:#1e293b;word-break:break-word;"><strong>สรุปเหตุผล:</strong> ${escapeHtml(an.risk_justification)}</div>
+          </div>
+          <div style="font-size:12.5px;font-weight:700;color:#0f172a;margin-bottom:2px;">ผลการตรวจ IOC (IOC Validation Result):</div>
+          <ul style="margin:2px 0 0 18px;padding:0;font-size:12px;color:#334155;">${iocList}</ul>
         </div>
 
         <div style="margin-bottom:12px;">
-          <h4 style="margin:0 0 6px 0;font-size:13.5px;color:#047857;">วิธีแก้ไขและแนวทางการตรวจสอบ/ระงับเหตุ (Approved Remediation & Action Plan)</h4>
+          <h4 style="margin:0 0 6px 0;font-size:13.5px;color:#047857;">${remediationSectionTitle}</h4>
           <ol style="margin:0;padding-left:20px;font-size:12.5px;line-height:1.55;">
             ${remediationList}
           </ol>
@@ -362,6 +392,7 @@ export function exportPrintableRemediationReport(
 
         <div style="margin-bottom:12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;">
           <h4 style="margin:0 0 4px 0;font-size:12.5px;color:#0f172a;">หลักฐานอ้างอิงที่ตรวจสอบย้อนกลับได้ (Traceable Evidence Citations & Raw Log)</h4>
+          <div style="font-size:11.5px;color:#334155;margin-bottom:4px;"><strong>Source Timestamp (Full Precision):</strong> <span style="font-family:monospace;">${escapeHtml(eventTimeEvidence)}</span> (${escapeHtml(eventTimeFormatted)})</div>
           <ul style="margin:0 0 6px 16px;padding:0;color:#334155;">${citationsList}</ul>
           <pre style="margin:0;padding:8px;background:#0f172a;color:#e2e8f0;border-radius:6px;font-size:11px;white-space:pre-wrap;word-break:break-word;">${escapeHtml(a.raw_log)}</pre>
         </div>
@@ -372,7 +403,7 @@ export function exportPrintableRemediationReport(
             latestAudit
               ? `<span><strong>ผู้ดำเนินการ:</strong> ${escapeHtml(latestAudit.analyst_name)} | <strong>การตัดสินใจ:</strong> ${escapeHtml(latestAudit.action)} (${escapeHtml(
                   STATUS_THAI_LABEL[latestAudit.new_status] || latestAudit.new_status
-                )}) | <strong>เวลา:</strong> ${escapeHtml(formatThaiDateTime(
+                )}) | <strong>เวลา:</strong> ${escapeHtml(formatThaiDateTimeWithSeconds(
                   latestAudit.created_at
                 ))}</span><br/>
                  <span><strong>ความคิดเห็น/สั่งการเพิ่มเติม:</strong> ${escapeHtml(latestAudit.comment)}</span>`

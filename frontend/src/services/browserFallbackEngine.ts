@@ -547,6 +547,7 @@ function buildAlertFromPayload(rawInput: Record<string, unknown>, idNum: number)
   if (agentObj.name || agentObj.id || agentIp) {
     citations.push(`[Agent Metadata] Agent='${agentName}' (ID: ${agentId}, Agent IP: ${agentIp || 'N/A'})`);
   }
+  citations.push(`[Event Timestamp Evidence] Raw='${ts}' | Normalized='${new Date(ts).toISOString()}'`);
   if (Object.keys(winSystem).length > 0) {
     const svc = winEventdata.param1 || winEventdata.serviceName;
     const transition =
@@ -560,6 +561,17 @@ function buildAlertFromPayload(rawInput: Record<string, unknown>, idNum: number)
   if (Object.keys(scaObj).length > 0) {
     citations.push(
       `[Wazuh SCA Compliance] Policy='${scaObj.policy || 'N/A'}', Check='${scaCheck.title || 'N/A'}', Result='${scaCheck.result || 'N/A'}'`
+    );
+  }
+  if (iocs.length > 0) {
+    for (const ioc of iocs) {
+      citations.push(
+        `[IOC Threat Intel] ${ioc.indicator_type.toUpperCase()} '${ioc.value}' -> ${ioc.reputation} (Confidence: ${ioc.confidence_score}%, Source: ${ioc.source})`
+      );
+    }
+  } else {
+    citations.push(
+      '[IOC Enrichment Status] No IOC indicators were provided in the source alert. External IOC validation was not performed.'
     );
   }
   citations.push(`[MITRE ATT&CK STIX] ${mitre.map((m) => `${m.technique_id} (${m.name})`).join(', ')}`);
@@ -625,6 +637,13 @@ function buildAlertFromPayload(rawInput: Record<string, unknown>, idNum: number)
     malIocs.length === 0 &&
     finalScore < 45;
 
+  const iocSummaryText =
+    malIocs.length > 0
+      ? malIocs.map((i) => `${i.value} [${i.reputation} - ${i.source}]`).join(', ')
+      : iocs.length > 0
+        ? 'ตรวจพบตัวบ่งชี้ภายใน/ปกติเท่านั้น (ไม่พบ IOC ที่เป็นอันตรายใน Threat Intel)'
+        : 'No IOC indicators were provided in the source alert. External IOC validation was not performed.';
+
   const analysis: AlertAnalysis = {
     id: idNum,
     risk_score: finalScore,
@@ -636,9 +655,11 @@ function buildAlertFromPayload(rawInput: Record<string, unknown>, idNum: number)
     ai_provider: 'Built-in Deterministic Evidence AI Engine',
     ai_summary: `ตรวจพบเหตุการณ์ '${incidentType}' บนเครื่องเป้าหมาย '${hostname}' (${contextSpan}) โดยระบบตรวจจับ ${source} แจ้งเตือนว่า: ${description}`,
     behavior_analysis: behaviorAnalysis,
-    risk_justification: `จัดอยู่ในระดับความเสี่ยง ${severity} (Risk Score: ${finalScore}/100) เนื่องจาก: ${breakdown
+    risk_justification: `จัดอยู่ในระดับความเสี่ยง ${severity} — SentinelAI Internal Risk Score: ${finalScore}/100 (คำนวณโดย SentinelAI Rule Engine ไม่ใช่คะแนนจาก Wazuh โดยตรง) เนื่องจาก: ${breakdown
       .map((b) => `${b.factor} (${b.points >= 0 ? `+${b.points}` : b.points} คะแนน)`)
-      .join('; ')} | เทคนิค MITRE ATT&CK: ${mitre.map((m) => `${m.technique_id} (${m.name})`).join(', ')}`,
+      .join('; ')} | ผลการตรวจ IOC: ${iocSummaryText} | เทคนิค MITRE ATT&CK: ${mitre
+      .map((m) => `${m.technique_id} (${m.name})`)
+      .join(', ')}`,
     evidence_citations: citations,
     recommendations,
     is_suspicious: isNonAttackConfig ? false : finalScore >= 45,

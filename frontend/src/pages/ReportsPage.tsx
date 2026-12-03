@@ -127,36 +127,36 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               onClick={() => {
-                const targetList =
-                  approvedAlerts.length > 0 ? approvedAlerts : filteredByTimeAlerts;
-                const title =
-                  approvedAlerts.length > 0
-                    ? `รายงานเหตุการณ์ที่อนุมัติแล้วพร้อมวิธีแก้ไข (${approvedAlerts.length} รายการ)`
-                    : `รายงานสรุปการวิเคราะห์และวิธีแก้ไขภัยคุกคาม (${filteredByTimeAlerts.length} รายการ)`;
+                const hasApproved = approvedAlerts.length > 0;
+                const targetList = hasApproved ? approvedAlerts : filteredByTimeAlerts;
+                const title = hasApproved
+                  ? `รายงานเหตุการณ์ที่อนุมัติแล้วพร้อมวิธีแก้ไข (${approvedAlerts.length} รายการ)`
+                  : `รายงานสรุปการวิเคราะห์และแนวทางตรวจสอบแก้ไข (${filteredByTimeAlerts.length} รายการ)`;
                 recordExport('PDF', title, targetList.length);
                 exportPrintableRemediationReport(targetList, title, summary);
               }}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap"
             >
               <Printer className="w-4 h-4 shrink-0" />
-              ส่งออก Report ที่อนุมัติพร้อมวิธีแก้ไข (PDF)
+              {approvedAlerts.length > 0
+                ? 'ส่งออก Report ที่อนุมัติพร้อมวิธีแก้ไข (PDF)'
+                : 'ส่งออก Report พร้อมแนวทางตรวจสอบ (PDF)'}
             </button>
 
             <button
               onClick={() => {
-                const targetList =
-                  approvedAlerts.length > 0 ? approvedAlerts : filteredByTimeAlerts;
-                recordExport(
-                  'CSV',
-                  'SentinelAI-Approved-Remediation-Report.xls',
-                  targetList.length
-                );
-                exportAlertsToCSV(targetList, 'SentinelAI-Approved-Remediation-Report');
+                const hasApproved = approvedAlerts.length > 0;
+                const targetList = hasApproved ? approvedAlerts : filteredByTimeAlerts;
+                const exportPrefix = hasApproved
+                  ? 'SentinelAI-Approved-Remediation-Report'
+                  : 'SentinelAI-Recommended-Remediation-Report';
+                recordExport('CSV', `${exportPrefix}.xls`, targetList.length);
+                exportAlertsToCSV(targetList, exportPrefix);
               }}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap"
             >
               <Download className="w-4 h-4 shrink-0" />
-              Export Excel ตารางสีพร้อมวิธีแก้ไข (.xls)
+              Export Excel ตารางสีพร้อมแนวทางแก้ไข (.xls)
             </button>
 
             <button
@@ -194,7 +194,9 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <h3 className="text-lg font-extrabold text-slate-900 dark:text-white leading-snug">
-                รายการที่อนุมัติแล้ว พร้อมวิธีแก้ไขและแนวทางระงับเหตุ (Approved Remediation Reports)
+                {approvedAlerts.length > 0 && filterMode === 'approved_only'
+                  ? 'รายการที่อนุมัติแล้ว พร้อมแนวทางแก้ไข (Approved Remediation Reports)'
+                  : 'รายการรายงานเหตุการณ์และแนวทางตรวจสอบแก้ไข (Investigation & Remediation Reports)'}
               </h3>
             </div>
             <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
@@ -316,7 +318,9 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                   <div className="lg:col-span-7 space-y-2">
                     <div className="text-xs font-extrabold uppercase text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
                       <Wrench className="w-4 h-4" />
-                      วิธีแก้ไขและแนวทางการตรวจสอบ/ระงับเหตุ (Remediation & Action Steps)
+                      {a.status === 'APPROVED'
+                        ? 'แนวทางแก้ไขที่ผ่านการอนุมัติแล้ว (Approved Remediation & Action Plan)'
+                        : 'ขั้นตอนการตรวจสอบและแนวทางแก้ไขแนะนำ (Recommended Investigation & Remediation Actions)'}
                     </div>
                     <ul className="space-y-2">
                       {an.recommendations.map((rec, idx) => (

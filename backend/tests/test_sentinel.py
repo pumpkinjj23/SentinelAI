@@ -1136,12 +1136,21 @@ def test_tc19_windows_event_7040_and_sca_misconfiguration_evidence():
     assert analysis["mitre_mapping"][0]["technique_id"] == "UNMAPPED"
     assert all(ioc["value"] != "127.0.0.1" for ioc in analysis["ioc_results"])
     assert "127.0.0.1" in analysis["behavior_analysis"]
+    assert "SentinelAI Internal Risk Score" in analysis["risk_justification"]
+    assert "No IOC indicators were provided in the source alert. External IOC validation was not performed." in analysis["risk_justification"]
     assert any("EventID=7040" in c for c in analysis["evidence_citations"])
+    assert any("2026-12-03T14:39:57.123+0700" in c for c in analysis["evidence_citations"])
+    assert any("No IOC indicators were provided in the source alert. External IOC validation was not performed." in c for c in analysis["evidence_citations"])
 
     rep = client.get(f"/api/alerts/{alert['id']}/report")
     assert rep.status_code == 200
     rep_md = rep.json()["markdown"]
     assert "Every Report Must Be Evidence-Based, Traceable, and Analyst-Reviewed" in rep_md
+    assert "SentinelAI Internal Risk Score" in rep_md
+    assert "Recommended Investigation & Remediation Actions" in rep_md
+    assert "Approved Remediation & Action Plan" not in rep_md
+    assert "No IOC indicators were provided in the source alert. External IOC validation was not performed." in rep_md
+    assert "2026-12-03T14:39:57.123+0700" in rep_md
     assert "LAPTOP-AHQD2T1A" in rep_md
     assert "61104" in rep_md
     assert "7040" in rep_md

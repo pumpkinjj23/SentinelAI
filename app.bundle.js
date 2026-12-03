@@ -22859,7 +22859,7 @@ const AlertDetailModal = ({ alert, onClose, onUpdated }) => {
                                 "\u0E04\u0E33\u0E16\u0E32\u0E21\u0E17\u0E35\u0E48 2 & 3: \u0E23\u0E30\u0E14\u0E31\u0E1A\u0E04\u0E27\u0E32\u0E21\u0E40\u0E2A\u0E35\u0E48\u0E22\u0E07\u0E41\u0E25\u0E30\u0E40\u0E2B\u0E15\u0E38\u0E1C\u0E25"),
                             react_1.default.createElement("div", { className: "mt-3 flex items-center justify-between bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800" },
                                 react_1.default.createElement("div", null,
-                                    react_1.default.createElement("div", { className: "text-xs text-slate-500 dark:text-slate-400" }, "Rule Engine Risk Score"),
+                                    react_1.default.createElement("div", { className: "text-xs text-slate-500 dark:text-slate-400" }, "SentinelAI Internal Risk Score (Rule Engine)"),
                                     react_1.default.createElement("div", { className: "text-3xl font-extrabold text-slate-900 dark:text-white mt-0.5" },
                                         an.risk_score,
                                         " ",
@@ -22906,7 +22906,7 @@ const AlertDetailModal = ({ alert, onClose, onUpdated }) => {
                         react_1.default.createElement("span", { className: "text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400 flex items-center gap-1.5" },
                             react_1.default.createElement(lucide_react_1.Globe, { className: "w-4 h-4" }),
                             "Module 2: \u0E1C\u0E25\u0E01\u0E32\u0E23\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A IOC (IP / Domain / File Hash)"),
-                        react_1.default.createElement("div", { className: "space-y-2.5" }, an.ioc_results.map((ioc, idx) => (react_1.default.createElement("div", { key: idx, className: "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 space-y-1.5" },
+                        react_1.default.createElement("div", { className: "space-y-2.5" }, an.ioc_results.length > 0 ? (an.ioc_results.map((ioc, idx) => (react_1.default.createElement("div", { key: idx, className: "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 space-y-1.5" },
                             react_1.default.createElement("div", { className: "flex items-center justify-between gap-2" },
                                 react_1.default.createElement("div", { className: "flex items-center gap-2 min-w-0" },
                                     react_1.default.createElement("span", { className: "uppercase text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700" }, ioc.indicator_type),
@@ -22927,7 +22927,9 @@ const AlertDetailModal = ({ alert, onClose, onUpdated }) => {
                                     ioc.source),
                                 react_1.default.createElement("div", { className: "flex flex-wrap gap-1" }, ioc.tags.map((t) => (react_1.default.createElement("span", { key: t, className: "px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-950 text-emerald-700 dark:text-emerald-300 border border-slate-200 dark:border-slate-800 font-mono text-[10px]" },
                                     "#",
-                                    t))))))))))),
+                                    t))))))))) : (react_1.default.createElement("div", { className: "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3.5 text-xs text-slate-700 dark:text-slate-300 space-y-1" },
+                            react_1.default.createElement("div", { className: "font-bold text-slate-900 dark:text-white" }, "No IOC indicators were provided in the source alert. External IOC validation was not performed."),
+                            react_1.default.createElement("div", { className: "text-[11px] text-slate-500 dark:text-slate-400" }, "\u0E44\u0E21\u0E48\u0E1E\u0E1A\u0E15\u0E31\u0E27\u0E1A\u0E48\u0E07\u0E0A\u0E35\u0E49 IOC (IP / Domain / File Hash) \u0E43\u0E19 Alert \u0E15\u0E49\u0E19\u0E17\u0E32\u0E07 \u0E08\u0E36\u0E07\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49\u0E2A\u0E48\u0E07\u0E15\u0E23\u0E27\u0E08 Threat Intel \u0E20\u0E32\u0E22\u0E19\u0E2D\u0E01")))))),
                 react_1.default.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-2 gap-5" },
                     react_1.default.createElement("div", { className: "bg-slate-50 dark:bg-slate-950/70 border border-emerald-500/40 rounded-xl p-5 space-y-3" },
                         react_1.default.createElement("span", { className: "text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5" },
@@ -23207,7 +23209,7 @@ const AlertDetailPage = ({ alerts, selectedAlert, userEmail, userRole = 'OWNER',
                     react_1.default.createElement("h3", { className: "text-base font-extrabold text-sky-700 dark:text-sky-400 uppercase flex items-center gap-2 border-b border-slate-200 dark:border-slate-700/80 pb-3" },
                         react_1.default.createElement(lucide_react_1.Globe, { className: "w-5 h-5 shrink-0" }),
                         "\u0E1C\u0E25\u0E01\u0E32\u0E23\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A IOC (Threat Intel)"),
-                    react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3" }, an.ioc_results.map((ioc, i) => {
+                    react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3" }, an.ioc_results.length > 0 ? (an.ioc_results.map((ioc, i) => {
                         const repBadge = ioc.reputation === 'MALICIOUS'
                             ? 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200 border-rose-300 dark:border-rose-400/40'
                             : ioc.reputation === 'SUSPICIOUS'
@@ -23226,7 +23228,9 @@ const AlertDetailPage = ({ alerts, selectedAlert, userEmail, userRole = 'OWNER',
                                     ioc.confidence_score,
                                     "%)")),
                             react_1.default.createElement("p", { className: "text-xs text-slate-700 dark:text-slate-200 break-words leading-relaxed" }, ioc.details)));
-                    })))),
+                    })) : (react_1.default.createElement("div", { className: "md:col-span-2 p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 space-y-1" },
+                        react_1.default.createElement("div", { className: "font-bold text-slate-900 dark:text-white" }, "No IOC indicators were provided in the source alert. External IOC validation was not performed."),
+                        react_1.default.createElement("div", { className: "text-slate-500 dark:text-slate-400" }, "\u0E44\u0E21\u0E48\u0E1E\u0E1A\u0E15\u0E31\u0E27\u0E1A\u0E48\u0E07\u0E0A\u0E35\u0E49 IOC (IP / Domain / File Hash) \u0E43\u0E19 Alert \u0E15\u0E49\u0E19\u0E17\u0E32\u0E07 \u0E08\u0E36\u0E07\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49\u0E2A\u0E48\u0E07\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E01\u0E31\u0E1A Threat Intel \u0E20\u0E32\u0E22\u0E19\u0E2D\u0E01")))))),
             react_1.default.createElement("div", { className: "lg:col-span-4 space-y-5 min-w-0" },
                 react_1.default.createElement("div", { className: "sylva-glass-card rounded-[26px] p-6 space-y-4 overflow-hidden" },
                     react_1.default.createElement("h3", { className: "text-base font-extrabold text-rose-700 dark:text-rose-400 uppercase flex items-center gap-2 border-b border-slate-200 dark:border-slate-700/80 pb-3" },
@@ -23234,7 +23238,7 @@ const AlertDetailPage = ({ alerts, selectedAlert, userEmail, userRole = 'OWNER',
                         "Risk Score \u0E41\u0E25\u0E30\u0E40\u0E2B\u0E15\u0E38\u0E1C\u0E25"),
                     react_1.default.createElement("div", { className: "flex items-center justify-between gap-2 p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700" },
                         react_1.default.createElement("div", null,
-                            react_1.default.createElement("div", { className: "text-xs font-bold text-slate-500 dark:text-slate-400" }, "Deterministic Risk Score"),
+                            react_1.default.createElement("div", { className: "text-xs font-bold text-slate-500 dark:text-slate-400" }, "SentinelAI Internal Risk Score (Rule Engine)"),
                             react_1.default.createElement("div", { className: "text-3xl font-extrabold text-slate-900 dark:text-white mt-0.5" },
                                 an.risk_score,
                                 " ",
@@ -25106,22 +25110,29 @@ const ReportsPage = ({ summary, alerts, onFinishAndClearTemp, onSelectAlert, }) 
                         react_1.default.createElement("option", { value: "APPROVED" }, "\u0E1B\u0E23\u0E30\u0E40\u0E20\u0E17\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25: \u0E40\u0E09\u0E1E\u0E32\u0E30\u0E17\u0E35\u0E48\u0E22\u0E37\u0E19\u0E22\u0E31\u0E19\u0E1C\u0E25\u0E41\u0E25\u0E49\u0E27 (Approved)"))),
                 react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2.5" },
                     react_1.default.createElement("button", { onClick: () => {
-                            const targetList = approvedAlerts.length > 0 ? approvedAlerts : filteredByTimeAlerts;
-                            const title = approvedAlerts.length > 0
+                            const hasApproved = approvedAlerts.length > 0;
+                            const targetList = hasApproved ? approvedAlerts : filteredByTimeAlerts;
+                            const title = hasApproved
                                 ? `รายงานเหตุการณ์ที่อนุมัติแล้วพร้อมวิธีแก้ไข (${approvedAlerts.length} รายการ)`
-                                : `รายงานสรุปการวิเคราะห์และวิธีแก้ไขภัยคุกคาม (${filteredByTimeAlerts.length} รายการ)`;
+                                : `รายงานสรุปการวิเคราะห์และแนวทางตรวจสอบแก้ไข (${filteredByTimeAlerts.length} รายการ)`;
                             recordExport('PDF', title, targetList.length);
                             (0, reportExporter_1.exportPrintableRemediationReport)(targetList, title, summary);
                         }, className: "inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap" },
                         react_1.default.createElement(lucide_react_1.Printer, { className: "w-4 h-4 shrink-0" }),
-                        "\u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01 Report \u0E17\u0E35\u0E48\u0E2D\u0E19\u0E38\u0E21\u0E31\u0E15\u0E34\u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E27\u0E34\u0E18\u0E35\u0E41\u0E01\u0E49\u0E44\u0E02 (PDF)"),
+                        approvedAlerts.length > 0
+                            ? 'ส่งออก Report ที่อนุมัติพร้อมวิธีแก้ไข (PDF)'
+                            : 'ส่งออก Report พร้อมแนวทางตรวจสอบ (PDF)'),
                     react_1.default.createElement("button", { onClick: () => {
-                            const targetList = approvedAlerts.length > 0 ? approvedAlerts : filteredByTimeAlerts;
-                            recordExport('CSV', 'SentinelAI-Approved-Remediation-Report.xls', targetList.length);
-                            (0, reportExporter_1.exportAlertsToCSV)(targetList, 'SentinelAI-Approved-Remediation-Report');
+                            const hasApproved = approvedAlerts.length > 0;
+                            const targetList = hasApproved ? approvedAlerts : filteredByTimeAlerts;
+                            const exportPrefix = hasApproved
+                                ? 'SentinelAI-Approved-Remediation-Report'
+                                : 'SentinelAI-Recommended-Remediation-Report';
+                            recordExport('CSV', `${exportPrefix}.xls`, targetList.length);
+                            (0, reportExporter_1.exportAlertsToCSV)(targetList, exportPrefix);
                         }, className: "inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap" },
                         react_1.default.createElement(lucide_react_1.Download, { className: "w-4 h-4 shrink-0" }),
-                        "Export Excel \u0E15\u0E32\u0E23\u0E32\u0E07\u0E2A\u0E35\u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E27\u0E34\u0E18\u0E35\u0E41\u0E01\u0E49\u0E44\u0E02 (.xls)"),
+                        "Export Excel \u0E15\u0E32\u0E23\u0E32\u0E07\u0E2A\u0E35\u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E41\u0E19\u0E27\u0E17\u0E32\u0E07\u0E41\u0E01\u0E49\u0E44\u0E02 (.xls)"),
                     react_1.default.createElement("button", { onClick: () => {
                             const title = `รายงานสรุปเหตุการณ์ภัยคุกคามทั้งหมด (${filteredByTimeAlerts.length} รายการ)`;
                             recordExport('PDF', title, filteredByTimeAlerts.length);
@@ -25137,7 +25148,9 @@ const ReportsPage = ({ summary, alerts, onFinishAndClearTemp, onSelectAlert, }) 
                 react_1.default.createElement("div", { className: "min-w-0" },
                     react_1.default.createElement("div", { className: "flex items-center gap-2" },
                         react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" }),
-                        react_1.default.createElement("h3", { className: "text-lg font-extrabold text-slate-900 dark:text-white leading-snug" }, "\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E17\u0E35\u0E48\u0E2D\u0E19\u0E38\u0E21\u0E31\u0E15\u0E34\u0E41\u0E25\u0E49\u0E27 \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E27\u0E34\u0E18\u0E35\u0E41\u0E01\u0E49\u0E44\u0E02\u0E41\u0E25\u0E30\u0E41\u0E19\u0E27\u0E17\u0E32\u0E07\u0E23\u0E30\u0E07\u0E31\u0E1A\u0E40\u0E2B\u0E15\u0E38 (Approved Remediation Reports)")),
+                        react_1.default.createElement("h3", { className: "text-lg font-extrabold text-slate-900 dark:text-white leading-snug" }, approvedAlerts.length > 0 && filterMode === 'approved_only'
+                            ? 'รายการที่อนุมัติแล้ว พร้อมแนวทางแก้ไข (Approved Remediation Reports)'
+                            : 'รายการรายงานเหตุการณ์และแนวทางตรวจสอบแก้ไข (Investigation & Remediation Reports)')),
                     react_1.default.createElement("p", { className: "text-sm text-slate-600 dark:text-slate-300 mt-1" }, "\u0E41\u0E2A\u0E14\u0E07\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E17\u0E35\u0E48\u0E1C\u0E48\u0E32\u0E19\u0E01\u0E32\u0E23\u0E2D\u0E19\u0E38\u0E21\u0E31\u0E15\u0E34 \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E02\u0E31\u0E49\u0E19\u0E15\u0E2D\u0E19\u0E27\u0E34\u0E18\u0E35\u0E41\u0E01\u0E49\u0E44\u0E02 (Remediation Steps) \u0E41\u0E25\u0E30\u0E1B\u0E38\u0E48\u0E21\u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01\u0E40\u0E1B\u0E47\u0E19\u0E44\u0E1F\u0E25\u0E4C Report \u0E41\u0E22\u0E01\u0E23\u0E32\u0E22\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E44\u0E14\u0E49\u0E17\u0E31\u0E19\u0E17\u0E35")),
                 react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
                     react_1.default.createElement("button", { onClick: () => setFilterMode('approved_only'), className: `px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer whitespace-nowrap ${filterMode === 'approved_only'
@@ -25209,7 +25222,9 @@ const ReportsPage = ({ summary, alerts, onFinishAndClearTemp, onSelectAlert, }) 
                         react_1.default.createElement("div", { className: "lg:col-span-7 space-y-2" },
                             react_1.default.createElement("div", { className: "text-xs font-extrabold uppercase text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5" },
                                 react_1.default.createElement(lucide_react_1.Wrench, { className: "w-4 h-4" }),
-                                "\u0E27\u0E34\u0E18\u0E35\u0E41\u0E01\u0E49\u0E44\u0E02\u0E41\u0E25\u0E30\u0E41\u0E19\u0E27\u0E17\u0E32\u0E07\u0E01\u0E32\u0E23\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A/\u0E23\u0E30\u0E07\u0E31\u0E1A\u0E40\u0E2B\u0E15\u0E38 (Remediation & Action Steps)"),
+                                a.status === 'APPROVED'
+                                    ? 'แนวทางแก้ไขที่ผ่านการอนุมัติแล้ว (Approved Remediation & Action Plan)'
+                                    : 'ขั้นตอนการตรวจสอบและแนวทางแก้ไขแนะนำ (Recommended Investigation & Remediation Actions)'),
                             react_1.default.createElement("ul", { className: "space-y-2" }, an.recommendations.map((rec, idx) => (react_1.default.createElement("li", { key: idx, className: "p-3 rounded-xl bg-white dark:bg-slate-800/90 border-l-4 border-l-emerald-500 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-slate-100 leading-relaxed" }, rec.replace(/^\d+\.\s*/, `${idx + 1}. `)))))))));
             }))),
         react_1.default.createElement("div", { className: "grid grid-cols-1 xl:grid-cols-12 gap-5" },
@@ -27345,6 +27360,7 @@ function buildAlertFromPayload(rawInput, idNum) {
     if (agentObj.name || agentObj.id || agentIp) {
         citations.push(`[Agent Metadata] Agent='${agentName}' (ID: ${agentId}, Agent IP: ${agentIp || 'N/A'})`);
     }
+    citations.push(`[Event Timestamp Evidence] Raw='${ts}' | Normalized='${new Date(ts).toISOString()}'`);
     if (Object.keys(winSystem).length > 0) {
         const svc = winEventdata.param1 || winEventdata.serviceName;
         const transition = winEventdata.param2 || winEventdata.param3
@@ -27354,6 +27370,14 @@ function buildAlertFromPayload(rawInput, idNum) {
     }
     if (Object.keys(scaObj).length > 0) {
         citations.push(`[Wazuh SCA Compliance] Policy='${scaObj.policy || 'N/A'}', Check='${scaCheck.title || 'N/A'}', Result='${scaCheck.result || 'N/A'}'`);
+    }
+    if (iocs.length > 0) {
+        for (const ioc of iocs) {
+            citations.push(`[IOC Threat Intel] ${ioc.indicator_type.toUpperCase()} '${ioc.value}' -> ${ioc.reputation} (Confidence: ${ioc.confidence_score}%, Source: ${ioc.source})`);
+        }
+    }
+    else {
+        citations.push('[IOC Enrichment Status] No IOC indicators were provided in the source alert. External IOC validation was not performed.');
     }
     citations.push(`[MITRE ATT&CK STIX] ${mitre.map((m) => `${m.technique_id} (${m.name})`).join(', ')}`);
     let behaviorAnalysis = '';
@@ -27413,6 +27437,11 @@ function buildAlertFromPayload(rawInput, idNum) {
     const isNonAttackConfig = (incidentType.startsWith('System Configuration Change') || incidentType === 'Security Misconfiguration') &&
         malIocs.length === 0 &&
         finalScore < 45;
+    const iocSummaryText = malIocs.length > 0
+        ? malIocs.map((i) => `${i.value} [${i.reputation} - ${i.source}]`).join(', ')
+        : iocs.length > 0
+            ? 'ตรวจพบตัวบ่งชี้ภายใน/ปกติเท่านั้น (ไม่พบ IOC ที่เป็นอันตรายใน Threat Intel)'
+            : 'No IOC indicators were provided in the source alert. External IOC validation was not performed.';
     const analysis = {
         id: idNum,
         risk_score: finalScore,
@@ -27424,9 +27453,11 @@ function buildAlertFromPayload(rawInput, idNum) {
         ai_provider: 'Built-in Deterministic Evidence AI Engine',
         ai_summary: `ตรวจพบเหตุการณ์ '${incidentType}' บนเครื่องเป้าหมาย '${hostname}' (${contextSpan}) โดยระบบตรวจจับ ${source} แจ้งเตือนว่า: ${description}`,
         behavior_analysis: behaviorAnalysis,
-        risk_justification: `จัดอยู่ในระดับความเสี่ยง ${severity} (Risk Score: ${finalScore}/100) เนื่องจาก: ${breakdown
+        risk_justification: `จัดอยู่ในระดับความเสี่ยง ${severity} — SentinelAI Internal Risk Score: ${finalScore}/100 (คำนวณโดย SentinelAI Rule Engine ไม่ใช่คะแนนจาก Wazuh โดยตรง) เนื่องจาก: ${breakdown
             .map((b) => `${b.factor} (${b.points >= 0 ? `+${b.points}` : b.points} คะแนน)`)
-            .join('; ')} | เทคนิค MITRE ATT&CK: ${mitre.map((m) => `${m.technique_id} (${m.name})`).join(', ')}`,
+            .join('; ')} | ผลการตรวจ IOC: ${iocSummaryText} | เทคนิค MITRE ATT&CK: ${mitre
+            .map((m) => `${m.technique_id} (${m.name})`)
+            .join(', ')}`,
         evidence_citations: citations,
         recommendations,
         is_suspicious: isNonAttackConfig ? false : finalScore >= 45,
@@ -27736,6 +27767,7 @@ defineMod("./utils/formatDateTime", function(module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.formatThaiDateTime = formatThaiDateTime;
+exports.formatThaiDateTimeWithSeconds = formatThaiDateTimeWithSeconds;
 /**
  * Formats any ISO / SQLite UTC / Date input into Thailand local time (Asia/Bangkok, UTC+7)
  * in clean 24-hour format WITHOUT seconds (e.g., "25/11/2569 10:33 น.").
@@ -27769,6 +27801,40 @@ function formatThaiDateTime(input) {
         year: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
+        hour12: false,
+    }).format(dateObj);
+    return `${formatted.replace(',', '')} น.`;
+}
+/**
+ * Formats any ISO / SQLite UTC / Date input into Thailand local time (Asia/Bangkok, UTC+7)
+ * WITH exact seconds (e.g., "03/12/2569 14:39:57 น.") for forensic & evidence traceability.
+ */
+function formatThaiDateTimeWithSeconds(input) {
+    if (!input)
+        return '-';
+    let dateObj;
+    if (input instanceof Date) {
+        dateObj = input;
+    }
+    else {
+        const raw = String(input).trim();
+        const hasTimezone = /Z$|[+-]\d{2}:?\d{2}$/i.test(raw);
+        const normalized = !hasTimezone && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(raw)
+            ? `${raw.replace(' ', 'T')}Z`
+            : raw;
+        dateObj = new Date(normalized);
+    }
+    if (isNaN(dateObj.getTime())) {
+        return String(input);
+    }
+    const formatted = new Intl.DateTimeFormat('th-TH', {
+        timeZone: 'Asia/Bangkok',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
         hour12: false,
     }).format(dateObj);
     return `${formatted.replace(',', '')} น.`;
@@ -27862,7 +27928,7 @@ function exportAlertsToCSV(alerts, filenamePrefix = 'SentinelAI-Report') {
           <td style="border:1px solid #cbd5e1;padding:8px;background:#f0fdf4;color:#064e3b;line-height:1.5;">${remediationHtml}</td>
           <td style="border:1px solid #cbd5e1;padding:8px;font-weight:bold;color:#334155;">${escapeHtml(reviewedBy)}</td>
           <td style="border:1px solid #cbd5e1;padding:8px;color:#334155;">${escapeHtml(reviewComment)}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;font-family:Consolas,monospace;color:#475569;white-space:nowrap;">${escapeHtml((0, formatDateTime_1.formatThaiDateTime)(a.timestamp))}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px;font-family:Consolas,monospace;color:#475569;white-space:nowrap;">${escapeHtml((0, formatDateTime_1.formatThaiDateTimeWithSeconds)(a.timestamp))}</td>
         </tr>`;
     })
         .join('');
@@ -27928,7 +27994,7 @@ function exportAlertsToCSV(alerts, filenamePrefix = 'SentinelAI-Report') {
       <th style="border:1px solid #334155;padding:10px 8px;width:110px;">รหัสแจ้งเตือน<br/>(Alert ID)</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:160px;">สถานะการอนุมัติ<br/>(Status)</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:110px;">ระดับความรุนแรง<br/>(Severity)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:120px;">คะแนนความเสี่ยง<br/>(Risk Score)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;width:130px;">SentinelAI Internal<br/>Risk Score</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:220px;">ประเภทภัยคุกคาม<br/>(Incident Type)</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:150px;">เครื่องเป้าหมาย<br/>(Hostname)</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:125px;">Source IP</th>
@@ -27936,7 +28002,7 @@ function exportAlertsToCSV(alerts, filenamePrefix = 'SentinelAI-Report') {
       <th style="border:1px solid #334155;padding:10px 8px;width:130px;">บัญชีผู้ใช้<br/>(Username)</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:210px;">MITRE ATT&amp;CK</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:300px;">สรุปเหตุการณ์จาก AI<br/>(AI Summary)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:340px;">วิธีแก้ไขและขั้นตอนการตรวจสอบ<br/>(Remediation Steps)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;width:340px;">ขั้นตอนการตรวจสอบ / วิธีแก้ไข<br/>(Recommended / Approved Actions)</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:150px;">ผู้ตรวจสอบล่าสุด<br/>(Reviewed By)</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:220px;">ความคิดเห็นการอนุมัติ<br/>(Approval Comment)</th>
       <th style="border:1px solid #334155;padding:10px 8px;width:165px;">วันเวลาที่เกิดเหตุ<br/>(Timestamp)</th>
@@ -28015,12 +28081,24 @@ function exportPrintableRemediationReport(alertsToExport, reportTitle, summary) 
             ? an.ioc_results
                 .map((ioc) => `<li style="margin-bottom:3px;word-break:break-all;"><strong>[${escapeHtml(ioc.indicator_type.toUpperCase())}] ${escapeHtml(ioc.value)}</strong> — สถานะ: <strong>${escapeHtml(ioc.reputation)} (${ioc.confidence_score}%)</strong> | <span style="word-break:break-word;">${escapeHtml(ioc.details)}</span></li>`)
                 .join('')
-            : '<li>ไม่พบ IOC ภายนอก (ไม่มีหลักฐานการโจมตีจากเครือข่ายภายนอก)</li>';
+            : '<li style="color:#475569;"><strong>No IOC indicators were provided in the source alert. External IOC validation was not performed.</strong><br/><span style="font-size:11.5px;">(ไม่พบตัวบ่งชี้ IOC เช่น IP/Domain/Hash ใน Alert ต้นทาง จึงไม่ได้ส่งตรวจสอบ Threat Intel ภายนอก)</span></li>';
+        const scoringBreakdownHtml = (an.scoring_breakdown || []).length > 0
+            ? an.scoring_breakdown
+                .map((b) => `<li style="margin-bottom:2px;"><strong>${escapeHtml(b.factor)}</strong> (<span style="font-family:monospace;font-weight:800;">${b.points >= 0 ? `+${b.points}` : b.points} pts</span>) — ${escapeHtml(b.reason)}</li>`)
+                .join('')
+            : '<li>ใช้ระดับคะแนนพื้นฐานจาก SIEM Rule Engine</li>';
+        const isApproved = a.status === 'APPROVED';
+        const remediationSectionTitle = isApproved
+            ? 'วิธีแก้ไขและแนวทางการดำเนินการที่อนุมัติแล้ว (Approved Remediation & Action Plan)'
+            : 'ขั้นตอนการตรวจสอบและแนวทางแก้ไขแนะนำ (Recommended Investigation & Remediation Actions)';
+        const rawSourceTs = rawPayload.timestamp ? String(rawPayload.timestamp) : '';
+        const eventTimeFormatted = (0, formatDateTime_1.formatThaiDateTimeWithSeconds)(rawSourceTs || a.timestamp);
+        const eventTimeEvidence = rawSourceTs || a.timestamp;
         const citationsList = (an.evidence_citations || []).length > 0
             ? an.evidence_citations
                 .map((c) => `<li style="margin-bottom:3px;font-family:monospace;font-size:11.5px;word-break:break-word;">${escapeHtml(c)}</li>`)
                 .join('')
-            : `<li style="font-family:monospace;font-size:11.5px;">${escapeHtml(a.raw_log)}</li>`;
+            : `<li style="font-family:monospace;font-size:11.5px;">[Event Timestamp Evidence] Raw='${escapeHtml(eventTimeEvidence)}' | Thai='${escapeHtml(eventTimeFormatted)}'</li><li style="font-family:monospace;font-size:11.5px;">${escapeHtml(a.raw_log)}</li>`;
         // Note: Do NOT put page-break-inside:avoid on the outer card so it never gets pushed off Page 1!
         // If there are multiple alerts, start subsequent alerts on a new page cleanly.
         const pageBreakRule = index > 0 ? 'page-break-before: always; margin-top: 10px;' : '';
@@ -28034,7 +28112,7 @@ function exportPrintableRemediationReport(alertsToExport, reportTitle, summary) 
           </div>
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
             <span style="display:inline-block;white-space:nowrap;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:${sevStyle.bg};color:${sevStyle.text};border:1px solid ${sevStyle.border};">
-              Severity: ${escapeHtml(an.severity)} (${an.risk_score}/100)
+              Severity: ${escapeHtml(an.severity)} | SentinelAI Internal Risk Score: ${an.risk_score}/100
             </span>
             <span style="display:inline-block;white-space:nowrap;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:${stBadgeStyle.bg};color:${stBadgeStyle.text};border:1px solid ${stBadgeStyle.border};">
               สถานะ: ${escapeHtml(statusLabel)}
@@ -28053,7 +28131,7 @@ function exportPrintableRemediationReport(alertsToExport, reportTitle, summary) 
             <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>Rule ID / Level:</strong><br/>#${escapeHtml(a.rule_id || 'N/A')} (Level ${a.rule_level}/16)</td>
             <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>Windows Event ID:</strong><br/>${escapeHtml(eventIdStr)}</td>
             <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>Agent Metadata:</strong><br/>${escapeHtml(agentText)}</td>
-            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>เวลาเกิดเหตุ (Event Time):</strong><br/>${escapeHtml((0, formatDateTime_1.formatThaiDateTime)(a.timestamp))}</td>
+            <td style="padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;word-break:break-word;"><strong>เวลาเกิดเหตุ (Event Time):</strong><br/>${escapeHtml(eventTimeFormatted)}<br/><span style="font-family:monospace;font-size:10.5px;color:#475569;">${escapeHtml(eventTimeEvidence)}</span></td>
           </tr>
         </table>
 
@@ -28066,13 +28144,18 @@ function exportPrintableRemediationReport(alertsToExport, reportTitle, summary) 
         </div>
 
         <div style="margin-bottom:10px;">
-          <h4 style="margin:0 0 4px 0;font-size:13.5px;color:#0f172a;">เหตุผลประกอบระดับความเสี่ยง และผลการตรวจ IOC</h4>
-          <p style="margin:0 0 4px 0;font-size:12.5px;line-height:1.5;color:#334155;word-break:break-word;">${escapeHtml(an.risk_justification)}</p>
-          <ul style="margin:4px 0 0 18px;padding:0;font-size:12px;color:#334155;">${iocList}</ul>
+          <h4 style="margin:0 0 4px 0;font-size:13.5px;color:#0f172a;">SentinelAI Internal Risk Score (${an.risk_score}/100 — ${escapeHtml(an.severity)}) และผลการตรวจ IOC</h4>
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 12px;margin-bottom:6px;font-size:12px;color:#334155;">
+            <div style="margin-bottom:4px;"><strong>หมายเหตุการคำนวณ:</strong> คะแนนนี้คำนวณโดย <strong>SentinelAI Rule Engine</strong> (สเกล 0–100) จาก SIEM Rule Level, IOC Threat Intel, MITRE ATT&amp;CK และพฤติกรรม — <em>ไม่ใช่คะแนน Risk Score จาก Wazuh โดยตรง</em></div>
+            <ul style="margin:2px 0 4px 18px;padding:0;">${scoringBreakdownHtml}</ul>
+            <div style="color:#1e293b;word-break:break-word;"><strong>สรุปเหตุผล:</strong> ${escapeHtml(an.risk_justification)}</div>
+          </div>
+          <div style="font-size:12.5px;font-weight:700;color:#0f172a;margin-bottom:2px;">ผลการตรวจ IOC (IOC Validation Result):</div>
+          <ul style="margin:2px 0 0 18px;padding:0;font-size:12px;color:#334155;">${iocList}</ul>
         </div>
 
         <div style="margin-bottom:12px;">
-          <h4 style="margin:0 0 6px 0;font-size:13.5px;color:#047857;">วิธีแก้ไขและแนวทางการตรวจสอบ/ระงับเหตุ (Approved Remediation & Action Plan)</h4>
+          <h4 style="margin:0 0 6px 0;font-size:13.5px;color:#047857;">${remediationSectionTitle}</h4>
           <ol style="margin:0;padding-left:20px;font-size:12.5px;line-height:1.55;">
             ${remediationList}
           </ol>
@@ -28095,6 +28178,7 @@ function exportPrintableRemediationReport(alertsToExport, reportTitle, summary) 
 
         <div style="margin-bottom:12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;">
           <h4 style="margin:0 0 4px 0;font-size:12.5px;color:#0f172a;">หลักฐานอ้างอิงที่ตรวจสอบย้อนกลับได้ (Traceable Evidence Citations & Raw Log)</h4>
+          <div style="font-size:11.5px;color:#334155;margin-bottom:4px;"><strong>Source Timestamp (Full Precision):</strong> <span style="font-family:monospace;">${escapeHtml(eventTimeEvidence)}</span> (${escapeHtml(eventTimeFormatted)})</div>
           <ul style="margin:0 0 6px 16px;padding:0;color:#334155;">${citationsList}</ul>
           <pre style="margin:0;padding:8px;background:#0f172a;color:#e2e8f0;border-radius:6px;font-size:11px;white-space:pre-wrap;word-break:break-word;">${escapeHtml(a.raw_log)}</pre>
         </div>
@@ -28102,7 +28186,7 @@ function exportPrintableRemediationReport(alertsToExport, reportTitle, summary) 
         <div style="background:${latestAudit ? '#f0fdf4' : '#fffbeb'};border:1px solid ${latestAudit ? '#86efac' : '#fcd34d'};border-radius:8px;padding:10px 12px;font-size:12.5px;word-break:break-word;">
           <strong style="color:${latestAudit ? '#065f46' : '#92400e'};">บันทึกการอนุมัติโดยผู้ตรวจสอบ (Analyst Approval & Audit Record):</strong><br/>
           ${latestAudit
-            ? `<span><strong>ผู้ดำเนินการ:</strong> ${escapeHtml(latestAudit.analyst_name)} | <strong>การตัดสินใจ:</strong> ${escapeHtml(latestAudit.action)} (${escapeHtml(STATUS_THAI_LABEL[latestAudit.new_status] || latestAudit.new_status)}) | <strong>เวลา:</strong> ${escapeHtml((0, formatDateTime_1.formatThaiDateTime)(latestAudit.created_at))}</span><br/>
+            ? `<span><strong>ผู้ดำเนินการ:</strong> ${escapeHtml(latestAudit.analyst_name)} | <strong>การตัดสินใจ:</strong> ${escapeHtml(latestAudit.action)} (${escapeHtml(STATUS_THAI_LABEL[latestAudit.new_status] || latestAudit.new_status)}) | <strong>เวลา:</strong> ${escapeHtml((0, formatDateTime_1.formatThaiDateTimeWithSeconds)(latestAudit.created_at))}</span><br/>
                  <span><strong>ความคิดเห็น/สั่งการเพิ่มเติม:</strong> ${escapeHtml(latestAudit.comment)}</span>`
             : `<span>สถานะปัจจุบัน: ${escapeHtml(statusLabel)} — รายงานนี้รอการยืนยันจาก SOC Analyst (Human-in-the-Loop Review Pending)</span>`}
         </div>

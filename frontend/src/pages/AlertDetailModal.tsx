@@ -221,7 +221,7 @@ export const AlertDetailModal: React.FC<{
 
                 <div className="mt-3 flex items-center justify-between bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800">
                   <div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">Rule Engine Risk Score</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">SentinelAI Internal Risk Score (Rule Engine)</div>
                     <div className="text-3xl font-extrabold text-slate-900 dark:text-white mt-0.5">
                       {an.risk_score} <span className="text-sm font-normal text-slate-500">/ 100</span>
                     </div>
@@ -312,48 +312,59 @@ export const AlertDetailModal: React.FC<{
                 Module 2: ผลการตรวจสอบ IOC (IP / Domain / File Hash)
               </span>
               <div className="space-y-2.5">
-                {an.ioc_results.map((ioc, idx) => (
-                  <div
-                    key={idx}
-                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="uppercase text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                          {ioc.indicator_type}
-                        </span>
-                        <span className="font-mono text-xs text-slate-900 dark:text-white font-bold truncate">
-                          {ioc.value}
-                        </span>
-                      </div>
-                      <span
-                        className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
-                          ioc.reputation === 'MALICIOUS'
-                            ? 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/30'
-                            : ioc.reputation === 'SUSPICIOUS'
-                            ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30'
-                            : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
-                        }`}
-                      >
-                        {ioc.reputation} ({ioc.confidence_score}%)
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-700 dark:text-slate-300">{ioc.details}</p>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                      <span>Source: {ioc.source}</span>
-                      <div className="flex flex-wrap gap-1">
-                        {ioc.tags.map((t) => (
-                          <span
-                            key={t}
-                            className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-950 text-emerald-700 dark:text-emerald-300 border border-slate-200 dark:border-slate-800 font-mono text-[10px]"
-                          >
-                            #{t}
+                {an.ioc_results.length > 0 ? (
+                  an.ioc_results.map((ioc, idx) => (
+                    <div
+                      key={idx}
+                      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="uppercase text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                            {ioc.indicator_type}
                           </span>
-                        ))}
+                          <span className="font-mono text-xs text-slate-900 dark:text-white font-bold truncate">
+                            {ioc.value}
+                          </span>
+                        </div>
+                        <span
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
+                            ioc.reputation === 'MALICIOUS'
+                              ? 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/30'
+                              : ioc.reputation === 'SUSPICIOUS'
+                              ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30'
+                              : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                          }`}
+                        >
+                          {ioc.reputation} ({ioc.confidence_score}%)
+                        </span>
                       </div>
+                      <p className="text-xs text-slate-700 dark:text-slate-300">{ioc.details}</p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span>Source: {ioc.source}</span>
+                        <div className="flex flex-wrap gap-1">
+                          {ioc.tags.map((t) => (
+                            <span
+                              key={t}
+                              className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-950 text-emerald-700 dark:text-emerald-300 border border-slate-200 dark:border-slate-800 font-mono text-[10px]"
+                            >
+                              #{t}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3.5 text-xs text-slate-700 dark:text-slate-300 space-y-1">
+                    <div className="font-bold text-slate-900 dark:text-white">
+                      No IOC indicators were provided in the source alert. External IOC validation was not performed.
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      ไม่พบตัวบ่งชี้ IOC (IP / Domain / File Hash) ใน Alert ต้นทาง จึงไม่ได้ส่งตรวจ Threat Intel ภายนอก
                     </div>
                   </div>
-                ))}
+                )}
               </div>
             </div>
           </div>

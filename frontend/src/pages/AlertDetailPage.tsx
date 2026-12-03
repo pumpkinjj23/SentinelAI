@@ -345,35 +345,46 @@ export const AlertDetailPage: React.FC<AlertDetailPageProps> = ({
               ผลการตรวจสอบ IOC (Threat Intel)
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {an.ioc_results.map((ioc, i) => {
-                const repBadge =
-                  ioc.reputation === 'MALICIOUS'
-                    ? 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200 border-rose-300 dark:border-rose-400/40'
-                    : ioc.reputation === 'SUSPICIOUS'
-                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200 border-amber-300 dark:border-amber-400/40'
-                    : 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200 border-sky-300 dark:border-sky-400/40';
+              {an.ioc_results.length > 0 ? (
+                an.ioc_results.map((ioc, i) => {
+                  const repBadge =
+                    ioc.reputation === 'MALICIOUS'
+                      ? 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200 border-rose-300 dark:border-rose-400/40'
+                      : ioc.reputation === 'SUSPICIOUS'
+                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200 border-amber-300 dark:border-amber-400/40'
+                      : 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200 border-sky-300 dark:border-sky-400/40';
 
-                return (
-                  <div
-                    key={i}
-                    className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 space-y-1.5 overflow-hidden"
-                  >
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="font-mono text-xs font-bold text-slate-900 dark:text-white break-all">
-                        [{ioc.indicator_type.toUpperCase()}] {ioc.value}
-                      </span>
-                      <span
-                        className={`text-xs font-bold px-2.5 py-0.5 rounded-full border shrink-0 ${repBadge}`}
-                      >
-                        {ioc.reputation} ({ioc.confidence_score}%)
-                      </span>
+                  return (
+                    <div
+                      key={i}
+                      className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 space-y-1.5 overflow-hidden"
+                    >
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="font-mono text-xs font-bold text-slate-900 dark:text-white break-all">
+                          [{ioc.indicator_type.toUpperCase()}] {ioc.value}
+                        </span>
+                        <span
+                          className={`text-xs font-bold px-2.5 py-0.5 rounded-full border shrink-0 ${repBadge}`}
+                        >
+                          {ioc.reputation} ({ioc.confidence_score}%)
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-700 dark:text-slate-200 break-words leading-relaxed">
+                        {ioc.details}
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-700 dark:text-slate-200 break-words leading-relaxed">
-                      {ioc.details}
-                    </p>
+                  );
+                })
+              ) : (
+                <div className="md:col-span-2 p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 space-y-1">
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    No IOC indicators were provided in the source alert. External IOC validation was not performed.
                   </div>
-                );
-              })}
+                  <div className="text-slate-500 dark:text-slate-400">
+                    ไม่พบตัวบ่งชี้ IOC (IP / Domain / File Hash) ใน Alert ต้นทาง จึงยังไม่ได้ส่งตรวจสอบกับ Threat Intel ภายนอก
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -390,7 +401,7 @@ export const AlertDetailPage: React.FC<AlertDetailPageProps> = ({
             <div className="flex items-center justify-between gap-2 p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700">
               <div>
                 <div className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                  Deterministic Risk Score
+                  SentinelAI Internal Risk Score (Rule Engine)
                 </div>
                 <div className="text-3xl font-extrabold text-slate-900 dark:text-white mt-0.5">
                   {an.risk_score} <span className="text-sm font-normal text-slate-500">/ 100</span>

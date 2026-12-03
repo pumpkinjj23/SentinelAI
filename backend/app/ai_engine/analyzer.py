@@ -27,6 +27,12 @@ def _build_evidence_citations(
         citations.append(
             f"[Agent Metadata] Agent='{agent_obj.get('name') or 'N/A'}' (ID: {agent_obj.get('id') or 'N/A'}, Agent IP: {agent_obj.get('ip') or 'N/A'})"
         )
+    raw_ts = raw_payload.get("timestamp") or raw_payload.get("@timestamp")
+    norm_ts = normalized_alert.get("timestamp")
+    norm_ts_str = norm_ts.isoformat() if hasattr(norm_ts, "isoformat") else str(norm_ts or "N/A")
+    citations.append(
+        f"[Event Timestamp Evidence] Raw='{raw_ts or norm_ts_str}' | Normalized='{norm_ts_str}'"
+    )
     if win_system:
         svc_name = win_eventdata.get("param1") or win_eventdata.get("serviceName")
         change_detail = (
@@ -46,9 +52,14 @@ def _build_evidence_citations(
     if normalized_alert.get("command_line"):
         citations.append(f"[Command/URI Telemetry] {normalized_alert.get('command_line')}")
 
-    for ioc in ioc_results:
+    if ioc_results:
+        for ioc in ioc_results:
+            citations.append(
+                f"[IOC Threat Intel] {ioc['indicator_type'].upper()} '{ioc['value']}' -> {ioc['reputation']} (Confidence: {ioc['confidence_score']}%, Source: {ioc['source']})"
+            )
+    else:
         citations.append(
-            f"[IOC Threat Intel] {ioc['indicator_type'].upper()} '{ioc['value']}' -> {ioc['reputation']} (Confidence: {ioc['confidence_score']}%, Source: {ioc['source']})"
+            "[IOC Enrichment Status] No IOC indicators were provided in the source alert. External IOC validation was not performed."
         )
 
     for m in mitre_mappings:
@@ -95,11 +106,12 @@ def _deterministic_evidence_analysis(
 
     mitre_str = ", ".join(f"{m['technique_id']} ({m['name']})" for m in mitre_mappings)
     malicious_iocs = [i for i in ioc_results if i.get("reputation") in ("MALICIOUS", "SUSPICIOUS")]
-    ioc_summary = (
-        ", ".join(f"{i['value']} [{i['reputation']} - {i['source']}]" for i in malicious_iocs)
-        if malicious_iocs
-        else "ไม่พบ IOC ภายนอกที่ติดแบล็กลิสต์ (ไม่มีหลักฐานการโจมตีจากเครือข่ายภายนอก)"
-    )
+    if malicious_iocs:
+        ioc_summary = ", ".join(f"{i['value']} [{i['reputation']} - {i['source']}]" for i in malicious_iocs)
+    elif ioc_results:
+        ioc_summary = "ตรวจพบตัวบ่งชี้ภายใน/ปกติเท่านั้น (ไม่พบ IOC ที่เป็นอันตรายใน Threat Intel)"
+    else:
+        ioc_summary = "No IOC indicators were provided in the source alert. External IOC validation was not performed."
 
     if src_ip or dst_ip:
         context_span = f"Source IP: {src_ip or 'N/A'} -> Destination IP: {dst_ip or 'N/A'}, ผู้ใช้: {user}"
@@ -280,7 +292,8 @@ def _deterministic_evidence_analysis(
     # Question 2 & 3: เหตุการณ์นี้มีความเสี่ยงระดับใด และเหตุใดจึงจัดอยู่ในระดับความเสี่ยงนี้?
     factors_text = "; ".join(f"{b['factor']} ({b['points']:+d} คะแนน)" for b in risk_eval["scoring_breakdown"])
     risk_justification = (
-        f"จัดอยู่ในระดับความเสี่ยง {severity} (Risk Score: {score}/100) เนื่องจาก: {factors_text} | "
+        f"จัดอยู่ในระดับความเสี่ยง {severity} — SentinelAI Internal Risk Score: {score}/100 "
+        f"(คำนวณโดย SentinelAI Rule Engine ไม่ใช่คะแนนจาก Wazuh โดยตรง) เนื่องจาก: {factors_text} | "
         f"ผลการตรวจ IOC: {ioc_summary} | เทคนิค MITRE ATT&CK ที่เกี่ยวข้อง: {mitre_str}"
     )
 
