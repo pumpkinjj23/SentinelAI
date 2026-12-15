@@ -3,7 +3,8 @@
 ## 1. สถาปัตยกรรมระบบและลำดับการทำงาน (System Architecture & 6-Step Workflow)
 สถาปัตยกรรมของ **SentinelAI** ออกแบบให้รองรับการทำงานแบบ **Temporary Session Workflow (ไม่ต้อง Login หรือสมัครสมาชิก)** ผ่านหน้าจอหลัก 4 หน้า (`Dashboard & Upload`, `Analysis Workspace`, `Analyst Review & Audit`, `Report`) โดยมีขั้นตอนการประมวลผลตั้งแต่การนำเข้าข้อมูลจนถึงการล้างข้อมูลเมื่อจบ Session ดังนี้
 
-```mermaid
+```
+
 flowchart TD
     subgraph Step1["1. นำเข้าข้อมูล (Dashboard & Upload)"]
         U1["อัปโหลดไฟล์ Wazuh JSON / CSV\nหรือกรอกข้อมูล Alert ด้วยตนเอง"]

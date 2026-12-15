@@ -514,12 +514,12 @@ def test_tc09_dashboard_summary_and_metrics():
     """TC09: แสดง Incident Dashboard และคำนวณ Evaluation Metrics (Precision/Recall/F1)"""
     seed_resp = client.post("/api/alerts/seed-demo")
     assert seed_resp.status_code == 200
-    assert seed_resp.json()["ingested_count"] == 12
+    assert seed_resp.json()["ingested_count"] == 18
 
     dash_resp = client.get("/api/dashboard/summary")
     assert dash_resp.status_code == 200
     summary = dash_resp.json()
-    assert summary["total_alerts"] == 12
+    assert summary["total_alerts"] == 18
     assert summary["evaluation_metrics"]["available"] is True
     assert summary["evaluation_metrics"]["f1_score"] >= 90.0
     assert summary["evaluation_metrics"]["severity_accuracy"] >= 90.0
@@ -787,10 +787,10 @@ def test_tc15_temporary_session_end_session_complete_wipe():
         AuditLog,
     )
 
-    # 1. Seed all 12 Ground Truth alerts (7 JSON Wazuh + 5 CSV)
+    # 1. Seed all 18 public OTRF Ground Truth events
     seed_resp = client.post("/api/alerts/seed-demo")
     assert seed_resp.status_code == 200
-    assert seed_resp.json()["ingested_count"] == 12
+    assert seed_resp.json()["ingested_count"] == 18
 
     # 2. Verify Ground Truth Evaluation Metrics (Precision, Recall, F1, Severity, MITRE)
     summary = client.get("/api/dashboard/summary").json()
@@ -823,7 +823,7 @@ def test_tc15_temporary_session_end_session_complete_wipe():
     wipe_resp = client.delete("/api/alerts/clear-temporary")
     assert wipe_resp.status_code == 200
     wipe_data = wipe_resp.json()
-    assert wipe_data["deleted_count"] == 12
+    assert wipe_data["deleted_count"] == 18
     assert wipe_data["deleted_audit_logs"] >= 1
 
     # 5. Directly verify SQLite database has 0 leftover rows in ALL temporary tables
@@ -1304,6 +1304,48 @@ def test_tc20_extended_benchmark_ioc_credibility_rate_limit_and_capabilities(mon
         assert last_resp.headers.get("retry-after") == "60"
     finally:
         reset_rate_limiter()
+
+
+def test_tc21_ingest_real_public_otrf_mordor_dataset():
+    """
+    TC21: นำเข้าข้อมูลสาธารณะจริงจาก OTRF Security-Datasets (Mordor) 18 เหตุการณ์
+    (Winlogbeat/Sysmon/Security JSON ที่ไม่ผ่านการห่อ Wazuh rule) และประเมินผลจริงเทียบ Ground Truth
+    """
+    import json
+    from app.core.config import settings
+
+    sample_path = settings.DATASETS_DIR / "public_otrf_sample.json"
+    assert sample_path.exists()
+    raw_events = json.loads(sample_path.read_text(encoding="utf-8"))
+    assert len(raw_events) == 18
+
+    ingest_resp = client.post("/api/alerts/ingest/json", json=raw_events)
+    assert ingest_resp.status_code == 200
+    ingest_data = ingest_resp.json()
+    assert ingest_data["ingested_count"] == 18
+
+    by_ext = {a["external_id"]: a for a in ingest_data["alerts"]}
+    # Verify DCSync EventID 4662, Mshta EventID 1, Audit Clear 1102, SMB C$ 5145
+    assert "T1003.006" in [m["technique_id"] for m in by_ext["otrf-007"]["analysis"]["mitre_mapping"]]
+    assert "T1218.005" in [m["technique_id"] for m in by_ext["otrf-003"]["analysis"]["mitre_mapping"]]
+    assert "T1070.001" in [m["technique_id"] for m in by_ext["otrf-001"]["analysis"]["mitre_mapping"]]
+    assert "T1021.002" in [m["technique_id"] for m in by_ext["otrf-005"]["analysis"]["mitre_mapping"]]
+    assert "T1056.002" in [m["technique_id"] for m in by_ext["otrf-010"]["analysis"]["mitre_mapping"]]
+
+    # Verify benign OS events are NOT falsely flagged as T1190/SQLi ('rce' substring bug regression guard)
+    for benign_id in ("otrf-011", "otrf-012", "otrf-013", "otrf-016", "otrf-018"):
+        b_mitre = [m["technique_id"] for m in by_ext[benign_id]["analysis"]["mitre_mapping"]]
+        assert "T1190" not in b_mitre
+        assert b_mitre == ["UNMAPPED"]
+        assert by_ext[benign_id]["analysis"]["is_suspicious"] is False
+
+    dash = client.get("/api/dashboard/summary").json()
+    ev = dash["evaluation_metrics"]
+    print(f"\n[TC21 Public OTRF Metrics] {ev}")
+    assert ev["available"] is True
+    assert ev["matched_samples"] == 18
+    assert ev["confusion_matrix"] == {"tp": 10, "fp": 0, "tn": 8, "fn": 0}
+    assert ev["mitre_mapping_accuracy"] == 100.0
 
 
 

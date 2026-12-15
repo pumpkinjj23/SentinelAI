@@ -43,7 +43,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       timestamp: formatThaiDateTime(new Date()),
       format: 'PDF',
       title: 'รายงานสรุปเหตุการณ์และวิธีแก้ไขเบื้องต้น',
-      count: alerts.length || 12,
+      count: alerts.length,
     },
   ]);
 

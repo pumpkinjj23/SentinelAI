@@ -70,7 +70,7 @@ def normalize_alert_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         if outer_id and not payload.get("id") and not payload.get("external_id"):
             payload["id"] = outer_id
 
-    # Detect Wazuh structured format vs flat format
+    # Detect Wazuh structured format vs raw Winlogbeat/OTRF/Sysmon format vs flat format
     rule_obj = payload.get("rule") if isinstance(payload.get("rule"), dict) else {}
     agent_obj = payload.get("agent") if isinstance(payload.get("agent"), dict) else {}
     data_obj = payload.get("data") if isinstance(payload.get("data"), dict) else {}
@@ -79,6 +79,12 @@ def normalize_alert_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     win_eventdata = win_obj.get("eventdata") if isinstance(win_obj.get("eventdata"), dict) else {}
     sca_obj = data_obj.get("sca") if isinstance(data_obj.get("sca"), dict) else {}
     sca_check = sca_obj.get("check") if isinstance(sca_obj.get("check"), dict) else {}
+    host_obj = payload.get("host") if isinstance(payload.get("host"), dict) else {}
+
+    raw_event_id = win_system.get("eventID") or payload.get("EventID")
+    raw_channel = win_system.get("channel") or payload.get("Channel")
+    raw_message = str(payload.get("Message") or "").strip()
+    is_raw_winlog = raw_event_id is not None or bool(raw_channel)
 
     description = (
         rule_obj.get("description")
@@ -87,6 +93,25 @@ def normalize_alert_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         or payload.get("message")
         or payload.get("title")
     )
+    if (not description or not str(description).strip()) and is_raw_winlog:
+        first_line = next((ln.strip().rstrip(":") for ln in raw_message.splitlines() if ln.strip()), "")
+        proc_hint = (
+            payload.get("Image")
+            or payload.get("NewProcessName")
+            or payload.get("SourceImage")
+            or payload.get("ShareName")
+            or payload.get("Application")
+        )
+        detail_hint = payload.get("RelativeTargetName") or payload.get("TargetFilename") or payload.get("TargetImage")
+        parts = [f"Windows EventID {raw_event_id}" if raw_event_id is not None else "Windows Telemetry"]
+        if first_line:
+            parts.append(first_line)
+        if proc_hint:
+            parts.append(str(proc_hint))
+        if detail_hint:
+            parts.append(str(detail_hint))
+        description = " — ".join(parts)
+
     if not description or not str(description).strip() or str(description).strip().lower() == "nan":
         raise AlertValidationError("Missing mandatory alert 'description' or 'rule.description'.")
 
@@ -100,20 +125,32 @@ def normalize_alert_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     )
     external_id = str(external_id).strip() if external_id and str(external_id).lower() != "nan" else None
 
-    source = payload.get("source") or ("Wazuh" if rule_obj or agent_obj else "Custom-JSON")
-    rule_id = str(rule_obj.get("id") or payload.get("rule_id") or "RULE-GEN")
+    source = payload.get("source") or (
+        "Wazuh"
+        if rule_obj or agent_obj
+        else ("Winlogbeat/OTRF" if is_raw_winlog else "Custom-JSON")
+    )
+    rule_id = str(
+        rule_obj.get("id")
+        or payload.get("rule_id")
+        or (f"WIN-EID-{raw_event_id}" if raw_event_id is not None else "RULE-GEN")
+    )
 
-    raw_level = rule_obj.get("level") if rule_obj.get("level") is not None else payload.get("rule_level", 6)
+    default_level = 3 if (is_raw_winlog and rule_obj.get("level") is None and payload.get("rule_level") is None) else 6
+    raw_level = rule_obj.get("level") if rule_obj.get("level") is not None else payload.get("rule_level", default_level)
     try:
         rule_level = max(0, min(16, int(float(raw_level))))
     except (ValueError, TypeError):
-        rule_level = 6
+        rule_level = default_level
 
     hostname = (
         win_system.get("computer")
+        or payload.get("Hostname")
         or payload.get("hostname")
         or data_obj.get("hostname")
         or agent_obj.get("name")
+        or host_obj.get("name")
+        or (payload.get("host") if isinstance(payload.get("host"), str) else None)
         or "unknown-host"
     )
     # Never fall back to agent.ip (e.g. 127.0.0.1) as src_ip or dst_ip:
@@ -122,12 +159,17 @@ def normalize_alert_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         data_obj.get("srcip")
         or data_obj.get("src_ip")
         or win_eventdata.get("ipAddress")
+        or payload.get("SourceIp")
+        or payload.get("IpAddress")
+        or payload.get("SourceAddress")
         or payload.get("src_ip")
         or payload.get("srcip")
     )
     dst_ip = (
         data_obj.get("dstip")
         or data_obj.get("dst_ip")
+        or payload.get("DestinationIp")
+        or payload.get("DestAddress")
         or payload.get("dst_ip")
         or payload.get("dstip")
     )
@@ -136,12 +178,19 @@ def normalize_alert_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         or data_obj.get("dstuser")
         or win_eventdata.get("targetUserName")
         or win_eventdata.get("subjectUserName")
+        or payload.get("User")
+        or payload.get("SubjectUserName")
+        or payload.get("AccountName")
         or payload.get("username")
         or payload.get("user")
     )
     process_name = (
         data_obj.get("process")
         or win_eventdata.get("image")
+        or payload.get("Image")
+        or payload.get("NewProcessName")
+        or payload.get("SourceImage")
+        or payload.get("Application")
         or payload.get("process_name")
         or payload.get("process")
     )
@@ -149,13 +198,30 @@ def normalize_alert_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         data_obj.get("command_line")
         or win_eventdata.get("commandLine")
         or data_obj.get("url")
+        or payload.get("CommandLine")
+        or payload.get("ScriptBlockText")
+        or payload.get("TargetFilename")
+        or payload.get("RelativeTargetName")
         or payload.get("command_line")
     )
-    domain = data_obj.get("domain") or payload.get("domain")
+    domain = data_obj.get("domain") or payload.get("domain") or payload.get("QueryName")
     file_hash = data_obj.get("file_hash") or payload.get("file_hash")
-    protocol = data_obj.get("protocol") or payload.get("protocol") or win_system.get("channel")
+    if not file_hash and isinstance(payload.get("Hashes"), str):
+        for token in payload["Hashes"].split(","):
+            k, _, v = token.strip().partition("=")
+            if k.upper() == "SHA256" and v:
+                file_hash = v.strip()
+                break
+            if k.upper() == "MD5" and v and not file_hash:
+                file_hash = v.strip()
+    protocol = (
+        data_obj.get("protocol")
+        or payload.get("Protocol")
+        or payload.get("protocol")
+        or raw_channel
+    )
 
-    raw_log = payload.get("full_log") or payload.get("raw_log")
+    raw_log = payload.get("full_log") or payload.get("raw_log") or raw_message or None
     if not raw_log and win_system:
         win_parts = [
             f"Computer={win_system.get('computer')}" if win_system.get("computer") else None,
@@ -215,7 +281,7 @@ def normalize_alert_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         "external_id": external_id,
         "dedup_hash": dedup_hash,
         "source": str(source).strip(),
-        "timestamp": parse_timestamp(payload.get("timestamp") or payload.get("@timestamp")),
+        "timestamp": parse_timestamp(payload.get("timestamp") or payload.get("@timestamp") or payload.get("TimeCreated")),
         "rule_id": rule_id,
         "rule_level": rule_level,
         "description": description,

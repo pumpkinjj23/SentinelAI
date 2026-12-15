@@ -455,7 +455,7 @@ export const IngestPage: React.FC<{
       const res = await seedDemoDatasets(workspaceId, userEmail);
       addHistory(
         'Standard Dataset',
-        'sample_wazuh_alerts.json + sample_security_logs.csv',
+        'public_otrf_sample.json (OTRF Public Dataset)',
         res.ingested_count,
         res.deduplicated_count,
         res.deduplicated_count > 0
@@ -512,7 +512,7 @@ export const IngestPage: React.FC<{
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap"
             >
               <Sparkles className="w-4 h-4 shrink-0" />
-              โหลดชุดข้อมูลมาตรฐาน (12 Alerts)
+              โหลดชุดข้อมูลสาธารณะ OTRF (18 Events)
             </button>
           </div>
         </div>
@@ -661,7 +661,7 @@ export const IngestPage: React.FC<{
                 คลิกเพื่อเลือกไฟล์ .CSV สำหรับนำเข้าและวิเคราะห์
               </span>
               <span className="text-xs font-medium text-slate-600 dark:text-slate-400 mt-1">
-                สามารถเลือกไฟล์ `datasets/sample_security_logs.csv` ในโปรเจกต์เพื่อทดสอบได้ทันที
+                รองรับไฟล์ CSV ที่มีฟิลด์ description, rule_level, hostname, src_ip, raw_log (หรืออัปโหลด JSON จาก `datasets/public_otrf_sample.json` ด้านซ้าย)
               </span>
               <input
                 type="file"

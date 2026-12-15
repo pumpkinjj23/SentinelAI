@@ -21,7 +21,7 @@ MITRE_KNOWLEDGE_BASE: Dict[str, Dict[str, Any]] = {
         "name": "Ingress Tool Transfer",
         "tactic": "Command and Control",
         "url": "https://attack.mitre.org/techniques/T1105/",
-        "keywords": ["downloadstring", "downloading payload", "webclient", "stage2", "curl ", "wget "],
+        "keywords": ["downloadstring", "downloading payload", "webclient", "stage2", "curl ", "wget ", "grunthttp"],
     },
     "T1003.001": {
         "technique_id": "T1003.001",
@@ -30,12 +30,40 @@ MITRE_KNOWLEDGE_BASE: Dict[str, Dict[str, Any]] = {
         "url": "https://attack.mitre.org/techniques/T1003/001/",
         "keywords": ["lsass", "credential dumping", "mimikatz", "0x1010", "sekurlsa"],
     },
+    "T1003.006": {
+        "technique_id": "T1003.006",
+        "name": "OS Credential Dumping: DCSync",
+        "tactic": "Credential Access",
+        "url": "https://attack.mitre.org/techniques/T1003/006/",
+        "keywords": ["1131f6aa-9c07-11d1-f79f-00c04fc2dcd2", "1131f6bd-9c07-11d1-f79f-00c04fc2dcd2", "ds-replication-get-changes", "dcsync"],
+    },
+    "T1218.005": {
+        "technique_id": "T1218.005",
+        "name": "System Binary Proxy Execution: Mshta",
+        "tactic": "Defense Evasion",
+        "url": "https://attack.mitre.org/techniques/T1218/005/",
+        "keywords": ["mshta", "mshta.exe", "vbscript:execute"],
+    },
+    "T1070.001": {
+        "technique_id": "T1070.001",
+        "name": "Indicator Removal: Clear Windows Event Logs",
+        "tactic": "Defense Evasion",
+        "url": "https://attack.mitre.org/techniques/T1070/001/",
+        "keywords": ["the audit log was cleared", "eventid 1102", "eventid=1102"],
+    },
+    "T1056.002": {
+        "technique_id": "T1056.002",
+        "name": "Input Capture: GUI Input Capture",
+        "tactic": "Credential Access",
+        "url": "https://attack.mitre.org/techniques/T1056/002/",
+        "keywords": ["credui.dll", "wincredui.dll", "promptforcredential"],
+    },
     "T1190": {
         "technique_id": "T1190",
         "name": "Exploit Public-Facing Application",
         "tactic": "Initial Access",
         "url": "https://attack.mitre.org/techniques/T1190/",
-        "keywords": ["sql injection", "union select", "sql_injection", "/api/", "xss", "rce"],
+        "keywords": ["sql injection", "union select", "sql_injection", "/api/", "xss", "remote code execution", " rce "],
     },
     "T1486": {
         "technique_id": "T1486",
@@ -77,7 +105,7 @@ MITRE_KNOWLEDGE_BASE: Dict[str, Dict[str, Any]] = {
         "name": "Remote Services: SMB/Windows Admin Shares",
         "tactic": "Lateral Movement",
         "url": "https://attack.mitre.org/techniques/T1021/002/",
-        "keywords": ["smb lateral movement", "psexec", "admin$", "ipc$"],
+        "keywords": ["smb lateral movement", "psexec", "admin$", "ipc$", "\\\\*\\c$"],
     },
     "T1569.002": {
         "technique_id": "T1569.002",
@@ -138,13 +166,24 @@ def map_alert_to_mitre(normalized_alert: Dict[str, Any]) -> List[Dict[str, Any]]
                 }
             )
 
-    # 2. Pattern matching across description, command_line, and raw_log
+    # 2. Pattern matching across description, command_line, raw_log, and Winlogbeat/Sysmon fields
+    otrf_fields = []
+    if isinstance(raw_payload, dict):
+        otrf_fields = [
+            str(raw_payload.get("ParentImage") or ""),
+            str(raw_payload.get("ParentCommandLine") or ""),
+            str(raw_payload.get("TargetImage") or ""),
+            str(raw_payload.get("ShareName") or ""),
+            str(raw_payload.get("RelativeTargetName") or ""),
+            str(raw_payload.get("Properties") or ""),
+        ]
     searchable_blob = " ".join(
         [
             str(normalized_alert.get("description") or ""),
             str(normalized_alert.get("command_line") or ""),
             str(normalized_alert.get("raw_log") or ""),
             str(normalized_alert.get("process_name") or ""),
+            *otrf_fields,
         ]
     ).lower()
 

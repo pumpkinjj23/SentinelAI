@@ -32,21 +32,17 @@ def seed_initial_data_if_empty():
             .count()
         )
         if ws1_count == 0:
-            records = []
-            wazuh_path = settings.DATASETS_DIR / "sample_wazuh_alerts.json"
-            csv_path = settings.DATASETS_DIR / "sample_security_logs.csv"
-            if wazuh_path.exists():
-                records.extend(json.loads(wazuh_path.read_text(encoding="utf-8")))
-            if csv_path.exists():
-                records.extend(parse_csv_content(csv_path.read_bytes()))
-            if records:
-                process_batch_alerts(
-                    db,
-                    records,
-                    workspace_id=DEFAULT_WORKSPACE_ID,
-                    source_type="Standard Dataset",
-                    filename="sample_wazuh_alerts.json + sample_security_logs.csv",
-                )
+            otrf_path = settings.DATASETS_DIR / "public_otrf_sample.json"
+            if otrf_path.exists():
+                records = json.loads(otrf_path.read_text(encoding="utf-8"))
+                if records:
+                    process_batch_alerts(
+                        db,
+                        records,
+                        workspace_id=DEFAULT_WORKSPACE_ID,
+                        source_type="Public Dataset",
+                        filename="public_otrf_sample.json",
+                    )
 
         ws2_count = (
             db.query(SecurityAlert)
@@ -54,16 +50,16 @@ def seed_initial_data_if_empty():
             .count()
         )
         if ws2_count == 0:
-            csv_path = settings.DATASETS_DIR / "sample_security_logs.csv"
-            if csv_path.exists():
-                csv_records = parse_csv_content(csv_path.read_bytes())
-                if csv_records:
+            otrf_path = settings.DATASETS_DIR / "public_otrf_sample.json"
+            if otrf_path.exists():
+                otrf_records = json.loads(otrf_path.read_text(encoding="utf-8"))
+                if otrf_records:
                     process_batch_alerts(
                         db,
-                        csv_records[:3],
+                        otrf_records[:3],
                         workspace_id=SECONDARY_WORKSPACE_ID,
-                        source_type="CSV Upload",
-                        filename="testing_workspace_logs.csv",
+                        source_type="Public Dataset",
+                        filename="public_otrf_sample.json (subset)",
                     )
     except Exception as exc:
         print(f"[SentinelAI] Seed warning: {exc}")

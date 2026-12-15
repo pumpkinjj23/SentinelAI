@@ -306,22 +306,18 @@ def start_temporary_session(
     should_seed = settings.AUTO_SEED_DEMO if seed_demo is None else bool(seed_demo)
     seeded_count = 0
     if should_seed:
-        all_records: List[Dict[str, Any]] = []
-        wazuh_path = settings.DATASETS_DIR / "sample_wazuh_alerts.json"
-        csv_path = settings.DATASETS_DIR / "sample_security_logs.csv"
-        if wazuh_path.exists():
-            all_records.extend(json.loads(wazuh_path.read_text(encoding="utf-8")))
-        if csv_path.exists():
-            all_records.extend(parse_csv_content(csv_path.read_bytes()))
-        if all_records:
-            res = process_batch_alerts(
-                db,
-                all_records,
-                workspace_id=ws.id,
-                source_type="Standard Dataset",
-                filename="sample_wazuh_alerts.json + sample_security_logs.csv",
-            )
-            seeded_count = res.get("ingested_count", 0)
+        otrf_path = settings.DATASETS_DIR / "public_otrf_sample.json"
+        if otrf_path.exists():
+            all_records = json.loads(otrf_path.read_text(encoding="utf-8"))
+            if all_records:
+                res = process_batch_alerts(
+                    db,
+                    all_records,
+                    workspace_id=ws.id,
+                    source_type="Public Dataset (OTRF)",
+                    filename="public_otrf_sample.json",
+                )
+                seeded_count = res.get("ingested_count", 0)
 
     return {
         "status": "ACTIVE",
@@ -1287,24 +1283,20 @@ def seed_demo_datasets(
         user_email=user_email,
         allowed_roles=("OWNER", "ANALYST"),
     )
-    all_records: List[Dict[str, Any]] = []
-    wazuh_path = settings.DATASETS_DIR / "sample_wazuh_alerts.json"
-    csv_path = settings.DATASETS_DIR / "sample_security_logs.csv"
+    otrf_path = settings.DATASETS_DIR / "public_otrf_sample.json"
+    if not otrf_path.exists():
+        raise HTTPException(status_code=404, detail="Public OTRF demo dataset file not found.")
 
-    if wazuh_path.exists():
-        all_records.extend(json.loads(wazuh_path.read_text(encoding="utf-8")))
-    if csv_path.exists():
-        all_records.extend(parse_csv_content(csv_path.read_bytes()))
-
+    all_records = json.loads(otrf_path.read_text(encoding="utf-8"))
     if not all_records:
-        raise HTTPException(status_code=404, detail="Demo dataset files not found.")
+        raise HTTPException(status_code=404, detail="Public OTRF demo dataset is empty.")
 
     return process_batch_alerts(
         db,
         all_records,
         workspace_id=ws.id,
-        source_type="Standard Dataset",
-        filename="sample_wazuh_alerts.json + sample_security_logs.csv",
+        source_type="Public Dataset (OTRF)",
+        filename="public_otrf_sample.json",
     )
 
 
@@ -1908,6 +1900,7 @@ def _evaluate_predictions_against_gt(
 ) -> Dict[str, Any]:
     tp = fp = tn = fn = 0
     sev_correct = 0
+    sev_applicable = 0
     mitre_correct = 0
     mitre_applicable = 0
     matched_total = 0
@@ -1936,8 +1929,10 @@ def _evaluate_predictions_against_gt(
             fn += 1
             false_negatives.append(ext_id)
 
-        if rec.get("severity") == gt["expected_severity"]:
-            sev_correct += 1
+        if gt.get("expected_severity"):
+            sev_applicable += 1
+            if rec.get("severity") == gt["expected_severity"]:
+                sev_correct += 1
 
         exp_mitre_ids = set(gt.get("expected_mitre_ids", []))
         pred_mitre_ids = set(rec.get("mitre_ids", []))
@@ -1976,7 +1971,7 @@ def _evaluate_predictions_against_gt(
         "recall": round(recall * 100, 1),
         "f1_score": round(f1_score * 100, 1),
         "false_positive_rate": round(fpr * 100, 1),
-        "severity_accuracy": round((sev_correct / matched_total) * 100, 1),
+        "severity_accuracy": round((sev_correct / sev_applicable) * 100, 1) if sev_applicable > 0 else 100.0,
         "mitre_mapping_accuracy": round((mitre_correct / max(1, mitre_applicable)) * 100, 1),
         "confusion_matrix": {"tp": tp, "fp": fp, "tn": tn, "fn": fn},
         "false_positive_ids": false_positives,
@@ -1990,19 +1985,19 @@ def _evaluate_predictions_against_gt(
 def _compute_evaluation_metrics(alerts: List[SecurityAlert]) -> Dict[str, Any]:
     """
     Computes empirical evaluation metrics against ground truth datasets
-    (extended_ground_truth.json & ground_truth_eval.json) with full Confusion Matrix
+    (public_otrf_ground_truth.json & extended_ground_truth.json) with full Confusion Matrix
     and transparent Rule Engine vs Live LLM breakdown.
     """
     gt_map: Dict[str, Dict[str, Any]] = {}
     ext_path = settings.DATASETS_DIR / "extended_ground_truth.json"
-    base_path = settings.DATASETS_DIR / "ground_truth_eval.json"
+    otrf_path = settings.DATASETS_DIR / "public_otrf_ground_truth.json"
 
-    if base_path.exists():
-        for item in json.loads(base_path.read_text(encoding="utf-8")):
-            if "external_id" in item:
-                gt_map[item["external_id"]] = item
     if ext_path.exists():
         for item in json.loads(ext_path.read_text(encoding="utf-8")):
+            if "external_id" in item:
+                gt_map[item["external_id"]] = item
+    if otrf_path.exists():
+        for item in json.loads(otrf_path.read_text(encoding="utf-8")):
             if "external_id" in item:
                 gt_map[item["external_id"]] = item
 
@@ -2021,11 +2016,12 @@ def _compute_evaluation_metrics(alerts: List[SecurityAlert]) -> Dict[str, Any]:
         if a.external_id and a.external_id in gt_map and a.analysis
     ]
 
-    dataset_name = (
-        "extended_ground_truth.json"
-        if any(str(r["external_id"]).startswith("bench-") for r in records)
-        else "ground_truth_eval.json"
-    )
+    if any(str(r["external_id"]).startswith("otrf-") for r in records):
+        dataset_name = "public_otrf_ground_truth.json (OTRF/Mordor Public Windows Logs)"
+    elif any(str(r["external_id"]).startswith("bench-") for r in records):
+        dataset_name = "extended_ground_truth.json"
+    else:
+        dataset_name = "public_otrf_ground_truth.json"
     return _evaluate_predictions_against_gt(records, gt_map, dataset_name)
 
 

@@ -1,0 +1,148 @@
+[
+  {
+    "external_id": "otrf-001",
+    "expected_is_malicious": true,
+    "expected_mitre_ids": [
+      "T1070.001"
+    ],
+    "source_archive": "otrf_mshta.zip",
+    "label_note": "Audit Log Cleared (Event ID 1102)"
+  },
+  {
+    "external_id": "otrf-002",
+    "expected_is_malicious": true,
+    "expected_mitre_ids": [
+      "T1218.005"
+    ],
+    "source_archive": "otrf_mshta.zip",
+    "label_note": "Mshta VBScript->PowerShell Process Create (Security 4688)"
+  },
+  {
+    "external_id": "otrf-003",
+    "expected_is_malicious": true,
+    "expected_mitre_ids": [
+      "T1218.005"
+    ],
+    "source_archive": "otrf_mshta.zip",
+    "label_note": "Sysmon Event ID 1: mshta.exe spawning PowerShell"
+  },
+  {
+    "external_id": "otrf-004",
+    "expected_is_malicious": true,
+    "expected_mitre_ids": [
+      "T1059.001"
+    ],
+    "source_archive": "otrf_mshta.zip",
+    "label_note": "Sysmon Event ID 1: PowerShell spawned by mshta.exe"
+  },
+  {
+    "external_id": "otrf-005",
+    "expected_is_malicious": true,
+    "expected_mitre_ids": [
+      "T1021.002"
+    ],
+    "source_archive": "otrf_smb_lateral.zip",
+    "label_note": "Security Event ID 5145: SMB C$ Share Access (GruntHTTP.exe)"
+  },
+  {
+    "external_id": "otrf-006",
+    "expected_is_malicious": true,
+    "expected_mitre_ids": [
+      "T1105"
+    ],
+    "source_archive": "otrf_smb_lateral.zip",
+    "label_note": "Sysmon Event ID 11: Remote binary GruntHTTP.exe written to ProgramData"
+  },
+  {
+    "external_id": "otrf-007",
+    "expected_is_malicious": true,
+    "expected_mitre_ids": [
+      "T1003.006"
+    ],
+    "source_archive": "otrf_dcsync.zip",
+    "label_note": "Security Event ID 4662: Active Directory DCSync Replication GUID"
+  },
+  {
+    "external_id": "otrf-008",
+    "expected_is_malicious": true,
+    "expected_mitre_ids": [
+      "T1003.001"
+    ],
+    "source_archive": "otrf_dcsync.zip",
+    "label_note": "Sysmon Event ID 10: Process Access involving lsass.exe and GruntHTTP.exe"
+  },
+  {
+    "external_id": "otrf-009",
+    "expected_is_malicious": true,
+    "expected_mitre_ids": [
+      "T1105"
+    ],
+    "source_archive": "otrf_dcsync.zip",
+    "label_note": "Sysmon Event ID 3: Covenant GruntHTTP.exe C2 Network Connection"
+  },
+  {
+    "external_id": "otrf-010",
+    "expected_is_malicious": true,
+    "expected_mitre_ids": [
+      "T1056.002"
+    ],
+    "source_archive": "otrf_promptcreds.zip",
+    "label_note": "Sysmon Event ID 7: PowerShell loaded credui.dll (Credential Prompt GUI Capture)"
+  },
+  {
+    "external_id": "otrf-011",
+    "expected_is_malicious": false,
+    "expected_mitre_ids": [],
+    "source_archive": "otrf_mshta.zip",
+    "label_note": "Benign Windows Filtering Platform permit (AzureGuestAgent)"
+  },
+  {
+    "external_id": "otrf-012",
+    "expected_is_malicious": false,
+    "expected_mitre_ids": [],
+    "source_archive": "otrf_mshta.zip",
+    "label_note": "Benign Sysmon Event ID 10 by svchost.exe"
+  },
+  {
+    "external_id": "otrf-013",
+    "expected_is_malicious": false,
+    "expected_mitre_ids": [],
+    "source_archive": "otrf_smb_lateral.zip",
+    "label_note": "Benign WFP permitted connection on WORKSTATION5"
+  },
+  {
+    "external_id": "otrf-014",
+    "expected_is_malicious": false,
+    "expected_mitre_ids": [],
+    "source_archive": "otrf_smb_lateral.zip",
+    "label_note": "Benign Sysmon Event ID 5 svchost.exe process terminated"
+  },
+  {
+    "external_id": "otrf-015",
+    "expected_is_malicious": false,
+    "expected_mitre_ids": [],
+    "source_archive": "otrf_smb_lateral.zip",
+    "label_note": "Benign TrustedInstaller.exe servicing activity"
+  },
+  {
+    "external_id": "otrf-016",
+    "expected_is_malicious": false,
+    "expected_mitre_ids": [],
+    "source_archive": "otrf_dcsync.zip",
+    "label_note": "Benign WFP permitted connection by svchost.exe"
+  },
+  {
+    "external_id": "otrf-017",
+    "expected_is_malicious": false,
+    "expected_mitre_ids": [],
+    "source_archive": "otrf_dcsync.zip",
+    "label_note": "Benign Sysmon Event ID 7 DLL load by svchost.exe"
+  },
+  {
+    "external_id": "otrf-018",
+    "expected_is_malicious": false,
+    "expected_mitre_ids": [],
+    "source_archive": "otrf_promptcreds.zip",
+    "label_note": "Benign Explorer.EXE process access to conhost.exe"
+  }
+]

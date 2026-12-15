@@ -27,6 +27,7 @@ HIGH_RISK_TACTICS: Dict[str, int] = {
     "Exfiltration": 18,
     "Lateral Movement": 18,
     "Privilege Escalation": 16,
+    "Defense Evasion": 16,
     "Execution": 15,
     "Initial Access": 15,
     "Discovery": 10,
@@ -221,6 +222,13 @@ def determine_incident_type(
     ):
         return "Ransomware & Recovery Inhibition"
 
+    if "T1003.006" in mitre_ids or "1131f6aa-9c07-11d1-f79f-00c04fc2dcd2" in combined:
+        return "Credential Dumping (Active Directory DCSync)"
+    if "T1218.005" in mitre_ids or ("mshta" in combined and "vbscript" in combined):
+        return "Defense Evasion: Mshta Script Proxy Execution"
+    if "T1070.001" in mitre_ids or "the audit log was cleared" in combined:
+        return "Defense Evasion: Windows Audit Log Cleared"
+
     if "lsass" in combined or "credential dumping" in combined or "mimikatz" in combined or "T1003.001" in mitre_ids:
         return "Credential Dumping (LSASS Memory)"
 
@@ -230,7 +238,7 @@ def determine_incident_type(
 
     if "sql injection" in combined or "union select" in combined or "T1190" in mitre_ids:
         return "Web Application Exploit (SQL Injection)"
-    if "lateral movement" in combined or "psexec" in combined or "T1021.002" in mitre_ids:
+    if "lateral movement" in combined or "psexec" in combined or "\\\\*\\c$" in combined or "T1021.002" in mitre_ids:
         return "Lateral Movement via Remote Service"
     if "exfiltration" in combined or "T1041" in mitre_ids:
         return "Unauthorized Data Exfiltration"
@@ -243,7 +251,7 @@ def determine_incident_type(
     win_obj = data_obj.get("win") if isinstance(data_obj.get("win"), dict) else {}
     win_system = win_obj.get("system") if isinstance(win_obj.get("system"), dict) else {}
     win_eventdata = win_obj.get("eventdata") if isinstance(win_obj.get("eventdata"), dict) else {}
-    event_id = str(win_system.get("eventID") or "")
+    event_id = str(win_system.get("eventID") or raw_payload.get("EventID") or "")
     rule_id = str(normalized_alert.get("rule_id") or "")
 
     # Non-attack operational & compliance categories (checked before generic fallbacks)
@@ -390,19 +398,51 @@ def evaluate_alert_risk(
             }
         )
 
-    # 3. Behavioral & Context Modifiers (capped at 25 points total to prevent score inflation)
+    # 3. Behavioral & Context Modifiers (capped at 31 points total to prevent score inflation)
     cmd = str(safe_alert.get("command_line") or "").lower()
     desc = str(safe_alert.get("description") or "").lower()
     raw_log = str(safe_alert.get("raw_log") or "").lower()
     user = str(safe_alert.get("username") or "").lower()
-    combined_evidence = f"{cmd} {desc} {raw_log}"
+    raw_payload_ev = safe_alert.get("raw_payload") if isinstance(safe_alert.get("raw_payload"), dict) else {}
+    otrf_context = " ".join(
+        [
+            str(raw_payload_ev.get("ParentImage") or ""),
+            str(raw_payload_ev.get("ParentCommandLine") or ""),
+            str(raw_payload_ev.get("ShareName") or ""),
+            str(raw_payload_ev.get("RelativeTargetName") or ""),
+            str(raw_payload_ev.get("Properties") or ""),
+        ]
+    ).lower()
+    combined_evidence = f"{cmd} {desc} {raw_log} {otrf_context}"
 
     has_high_risk_payload = any(
         sig in combined_evidence
-        for sig in ["-enc", "delete shadows", "/etc/shadow", "union select", "lsass", "psexesvc"]
+        for sig in [
+            "-enc",
+            "delete shadows",
+            "/etc/shadow",
+            "union select",
+            "lsass",
+            "psexesvc",
+            "vbscript:execute",
+            "the audit log was cleared",
+            "1131f6aa-9c07-11d1-f79f-00c04fc2dcd2",
+            "1131f6bd-9c07-11d1-f79f-00c04fc2dcd2",
+            "grunthttp",
+            "\\\\*\\c$",
+            "\\\\*\\admin$",
+            "credui.dll",
+        ]
     )
-    has_credential_escalation = "/etc/shadow" in combined_evidence or (
-        "sudo" in combined_evidence and user == "www-data"
+    has_credential_escalation = (
+        "/etc/shadow" in combined_evidence
+        or ("sudo" in combined_evidence and user == "www-data")
+        or "1131f6aa-9c07-11d1-f79f-00c04fc2dcd2" in combined_evidence
+        or "1131f6bd-9c07-11d1-f79f-00c04fc2dcd2" in combined_evidence
+        or "the audit log was cleared" in combined_evidence
+        or ("mshta" in combined_evidence and ("vbscript" in combined_evidence or "powershell" in combined_evidence))
+        or "grunthttp" in combined_evidence
+        or ("powershell" in combined_evidence and "credui.dll" in combined_evidence)
     )
 
     # 4. Evidence-Verified MITRE ATT&CK Tactic & Technique Impact (capped at 22 points)
@@ -466,11 +506,20 @@ def evaluate_alert_risk(
         if esc_pts > 0:
             behavioral_pts_accum += esc_pts
             total_score += esc_pts
+            is_linux_shadow = "/etc/shadow" in combined_evidence or ("sudo" in combined_evidence and user == "www-data")
             breakdown.append(
                 {
-                    "factor": "Critical Credential File / Web-User Sudo Escalation",
+                    "factor": (
+                        "Critical Credential File / Web-User Sudo Escalation"
+                        if is_linux_shadow
+                        else "High-Risk Host / AD Attack Telemetry"
+                    ),
                     "points": esc_pts,
-                    "reason": "Service account executed sudo to access root-only credential store (/etc/shadow).",
+                    "reason": (
+                        "Service account executed sudo to access root-only credential store (/etc/shadow)."
+                        if is_linux_shadow
+                        else "Telemetry shows high-risk adversary behavior (AD DCSync, audit log clearing, mshta proxy, or C2 binary)."
+                    ),
                 }
             )
 
