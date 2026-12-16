@@ -6,6 +6,9 @@ import {
   ArrowRight,
   Eye,
   UserCheck,
+  Flame,
+  Zap,
+  Globe,
   LayoutDashboard,
   FileBarChart2,
   Trash2,
@@ -37,11 +40,11 @@ import { IngestPage } from './pages/IngestPage';
 import { AnalystReviewPage } from './pages/AnalystReviewPage';
 import { AuditTrailPage } from './pages/AuditTrailPage';
 import { ReportsPage } from './pages/ReportsPage';
-import { formatThaiDateTime } from './utils/formatDateTime';
 
 const SIMULATED_ATTACKS = [
   {
-    label: '🔥 จำลอง Ransomware (LockBit)',
+    icon: 'flame' as const,
+    label: 'จำลอง Ransomware (LockBit)',
     payload: {
       id: `sim-ransom-${Date.now()}`,
       timestamp: new Date().toISOString(),
@@ -66,7 +69,8 @@ const SIMULATED_ATTACKS = [
     },
   },
   {
-    label: '⚡ จำลอง Mimikatz LSASS Dump',
+    icon: 'zap' as const,
+    label: 'จำลอง Mimikatz LSASS Dump',
     payload: {
       id: `sim-lsass-${Date.now()}`,
       timestamp: new Date().toISOString(),
@@ -90,7 +94,8 @@ const SIMULATED_ATTACKS = [
     },
   },
   {
-    label: '🌐 จำลอง SQL Injection Breach',
+    icon: 'globe' as const,
+    label: 'จำลอง SQL Injection Breach',
     payload: {
       id: `sim-sqli-${Date.now()}`,
       timestamp: new Date().toISOString(),
@@ -209,6 +214,23 @@ export function App() {
     loadData();
   }, [loadData]);
 
+  // Quick numeric keyboard shortcuts (1-4) to jump between SOC views when not typing
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) {
+        return;
+      }
+      if (e.key === '1') setActivePage('dashboard');
+      else if (e.key === '2') setActivePage('workspace');
+      else if (e.key === '3') setActivePage('review');
+      else if (e.key === '4') setActivePage('reports');
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const handleInspectAlert = (alert: SecurityAlert) => {
     setSelectedAlert(alert);
     setActivePage('workspace');
@@ -287,8 +309,8 @@ export function App() {
         darkMode ? 'theme-bg-dark' : 'theme-bg-light'
       } text-slate-900 dark:text-slate-100`}
     >
-      <div className="sylva-shell flex-1 rounded-[20px] sm:rounded-[26px] lg:rounded-[30px] p-2 sm:p-3 lg:p-4 flex overflow-visible lg:overflow-hidden relative">
-        {/* Main Content (Full-Width Workspace — Navigation via Floating MagnificationDock) */}
+      <div className="sylva-shell flex-1 rounded-[20px] sm:rounded-[24px] p-2.5 sm:p-3.5 lg:p-4 flex overflow-visible lg:overflow-hidden relative">
+        {/* Main Content (Full-Width Workspace — Navigation via Floating MagnificationDock + Keys 1-4) */}
         <div className="flex-1 flex flex-col overflow-visible lg:overflow-hidden min-w-0">
           <Header
             darkMode={darkMode}
@@ -300,6 +322,7 @@ export function App() {
               setActivePage('workspace');
             }}
             latestNotification={latestNotification}
+            onDismissNotification={() => setLatestNotification(null)}
             onEndSession={handleEndSession}
           />
 
@@ -343,11 +366,15 @@ export function App() {
                         {SIMULATED_ATTACKS.map((sim, idx) => (
                           <button
                             key={idx}
+                            type="button"
                             disabled={simulating}
                             onClick={() => handleSimulateAttack(idx)}
-                            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-slate-900 dark:text-white border border-slate-300 dark:border-slate-600 transition cursor-pointer whitespace-nowrap"
+                            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 hover:bg-blue-700 hover:text-white hover:border-blue-700 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-600 transition cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
                           >
-                            {sim.label}
+                            {sim.icon === 'flame' && <Flame className="w-3.5 h-3.5 text-rose-500 shrink-0" />}
+                            {sim.icon === 'zap' && <Zap className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
+                            {sim.icon === 'globe' && <Globe className="w-3.5 h-3.5 text-sky-500 shrink-0" />}
+                            <span>{sim.label}</span>
                           </button>
                         ))}
                       </div>
@@ -355,112 +382,118 @@ export function App() {
                   </div>
                 </div>
 
-                {/* KPI Row: Total Alerts, Critical, High, Medium, Low, Alerts ที่รอการตรวจสอบ */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
-                  <div
+                {/* KPI Row: Semantic Severity Strip + Pending Review (tabular-nums) */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5">
+                  <button
+                    type="button"
                     onClick={() => {
                       setSeverityFilter('ALL');
                       setActivePage('workspace');
                     }}
-                    className="sylva-glass-card rounded-[22px] p-4 cursor-pointer hover:border-emerald-500 transition min-w-0 overflow-hidden"
+                    className="text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-blue-700 hover:border-blue-600 transition min-w-0 overflow-hidden"
                   >
                     <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase truncate">
                       Total Alerts
                     </div>
-                    <div className="text-3xl font-extrabold text-slate-900 dark:text-white mt-1">
+                    <div className="text-3xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-1">
                       {summary?.total_alerts ?? 0}
                     </div>
-                    <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 mt-1 flex items-center gap-1">
+                    <div className="text-xs font-semibold text-blue-700 dark:text-blue-400 mt-1 flex items-center gap-1">
                       <ShieldAlert className="w-3.5 h-3.5" /> จำนวนทั้งหมด
                     </div>
-                  </div>
+                  </button>
 
-                  <div
+                  <button
+                    type="button"
                     onClick={() => {
                       setSeverityFilter('CRITICAL');
                       setActivePage('workspace');
                     }}
-                    className="sylva-glass-card rounded-[22px] p-4 cursor-pointer border-rose-400/40 min-w-0 overflow-hidden"
+                    className="text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-rose-600 bg-rose-50/40 dark:bg-rose-950/20 hover:border-rose-500 transition min-w-0 overflow-hidden"
                   >
                     <div className="text-xs font-extrabold text-rose-700 dark:text-rose-400 uppercase truncate">
                       Critical (วิกฤต)
                     </div>
-                    <div className="text-3xl font-extrabold text-rose-600 dark:text-rose-400 mt-1">
+                    <div className="text-3xl font-extrabold font-mono tabular-nums text-rose-600 dark:text-rose-400 mt-1">
                       {sevCount('CRITICAL')}
                     </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    <div className="text-xs font-medium text-slate-600 dark:text-slate-400 mt-1">
                       Score 85–100
                     </div>
-                  </div>
+                  </button>
 
-                  <div
+                  <button
+                    type="button"
                     onClick={() => {
                       setSeverityFilter('HIGH');
                       setActivePage('workspace');
                     }}
-                    className="sylva-glass-card rounded-[22px] p-4 cursor-pointer border-amber-400/40 min-w-0 overflow-hidden"
+                    className="text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-amber-500 hover:border-amber-500 transition min-w-0 overflow-hidden"
                   >
                     <div className="text-xs font-extrabold text-amber-700 dark:text-amber-400 uppercase truncate">
                       High (สูง)
                     </div>
-                    <div className="text-3xl font-extrabold text-amber-600 dark:text-amber-400 mt-1">
+                    <div className="text-3xl font-extrabold font-mono tabular-nums text-amber-600 dark:text-amber-400 mt-1">
                       {sevCount('HIGH')}
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                       Score 70–84
                     </div>
-                  </div>
+                  </button>
 
-                  <div
+                  <button
+                    type="button"
                     onClick={() => {
                       setSeverityFilter('MEDIUM');
                       setActivePage('workspace');
                     }}
-                    className="sylva-glass-card rounded-[22px] p-4 cursor-pointer border-sky-400/40 min-w-0 overflow-hidden"
+                    className="text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-sky-600 hover:border-sky-500 transition min-w-0 overflow-hidden"
                   >
                     <div className="text-xs font-extrabold text-sky-700 dark:text-sky-400 uppercase truncate">
                       Medium (ปานกลาง)
                     </div>
-                    <div className="text-3xl font-extrabold text-sky-600 dark:text-sky-400 mt-1">
+                    <div className="text-3xl font-extrabold font-mono tabular-nums text-sky-600 dark:text-sky-400 mt-1">
                       {sevCount('MEDIUM')}
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                       Score 45–69
                     </div>
-                  </div>
+                  </button>
 
-                  <div
+                  <button
+                    type="button"
                     onClick={() => {
                       setSeverityFilter('LOW');
                       setActivePage('workspace');
                     }}
-                    className="sylva-glass-card rounded-[22px] p-4 cursor-pointer border-emerald-400/40 min-w-0 overflow-hidden"
+                    className="text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-emerald-600 hover:border-emerald-500 transition min-w-0 overflow-hidden"
                   >
                     <div className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400 uppercase truncate">
                       Low (ต่ำ)
                     </div>
-                    <div className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
+                    <div className="text-3xl font-extrabold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">
                       {sevCount('LOW')}
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                       Score 0–44
                     </div>
-                  </div>
+                  </button>
 
-                  <div
+                  <button
+                    type="button"
                     onClick={() => setActivePage('review')}
-                    className="sylva-glass-card rounded-[22px] p-4 cursor-pointer border-2 border-amber-500/50 min-w-0 overflow-hidden"
+                    className="text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-amber-600 hover:border-amber-500 transition min-w-0 overflow-hidden"
                   >
                     <div className="text-xs font-extrabold text-amber-700 dark:text-amber-300 uppercase truncate">
                       รอการตรวจสอบ
                     </div>
-                    <div className="text-3xl font-extrabold text-slate-900 dark:text-white mt-1">
+                    <div className="text-3xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-1">
                       {summary?.pending_review_count ?? 0}
                     </div>
                     <div className="text-xs font-semibold text-amber-700 dark:text-amber-400 mt-1 flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5" /> ไปหน้า Review -&gt;
+                      <Clock className="w-3.5 h-3.5" /> ไปหน้า Review →
                     </div>
-                  </div>
+                  </button>
                 </div>
 
                 {/* Benchmark Evaluation Metrics vs Ground Truth Reference Dataset */}
@@ -688,43 +721,47 @@ export function App() {
             )}
 
             {/* =====================================================================
-                PAGE 2: ANALYSIS WORKSPACE (เลือก Alert และดูผลวิเคราะห์ครบในหน้าเดียว)
+                PAGE 2: ANALYSIS WORKSPACE (Split Master-Detail SOC Investigation View)
                ===================================================================== */}
             {activePage === 'workspace' && (
-              <div className="space-y-6 pt-1">
-                <SecurityAlertsPage
-                  alerts={alerts}
-                  selectedAlert={selectedAlert}
-                  onSelectAlert={(a) => setSelectedAlert(a)}
-                  workspaceCode={activeWorkspace?.workspace_code}
-                  workspaceName={activeWorkspace?.name}
-                  userRole={activeWorkspace?.current_user_role}
-                  severityFilter={severityFilter}
-                  setSeverityFilter={setSeverityFilter}
-                  statusFilter={statusFilter}
-                  setStatusFilter={setStatusFilter}
-                  searchQuery={searchQuery}
-                  setSearchQuery={setSearchQuery}
-                  onInspectAlert={(a) => setSelectedAlert(a)}
-                  onReviewAlert={handleReviewAlert}
-                />
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start pt-1">
+                <div className="xl:col-span-3 min-w-0">
+                  <SecurityAlertsPage
+                    alerts={alerts}
+                    selectedAlert={selectedAlert}
+                    onSelectAlert={(a) => setSelectedAlert(a)}
+                    workspaceCode={activeWorkspace?.workspace_code}
+                    workspaceName={activeWorkspace?.name}
+                    userRole={activeWorkspace?.current_user_role}
+                    severityFilter={severityFilter}
+                    setSeverityFilter={setSeverityFilter}
+                    statusFilter={statusFilter}
+                    setStatusFilter={setStatusFilter}
+                    searchQuery={searchQuery}
+                    setSearchQuery={setSearchQuery}
+                    onInspectAlert={(a) => setSelectedAlert(a)}
+                    onReviewAlert={handleReviewAlert}
+                  />
+                </div>
 
-                <AlertDetailPage
-                  alerts={alerts}
-                  selectedAlert={selectedAlert}
-                  workspaceCode={activeWorkspace?.workspace_code}
-                  workspaceName={activeWorkspace?.name}
-                  userEmail={currentUser.email}
-                  userRole={activeWorkspace?.current_user_role}
-                  onSelectAlert={(a) => setSelectedAlert(a)}
-                  onGoToReview={(a) => handleReviewAlert(a)}
-                  onGoToReports={() => setActivePage('reports')}
-                  onConfirmed={(updated) => {
-                    setSelectedAlert(updated);
-                    setLatestNotification(`ยืนยันผลวิเคราะห์ ${updated.alert_code} เสร็จสิ้น`);
-                    loadData();
-                  }}
-                />
+                <div className="xl:col-span-9 min-w-0">
+                  <AlertDetailPage
+                    alerts={alerts}
+                    selectedAlert={selectedAlert}
+                    workspaceCode={activeWorkspace?.workspace_code}
+                    workspaceName={activeWorkspace?.name}
+                    userEmail={currentUser.email}
+                    userRole={activeWorkspace?.current_user_role}
+                    onSelectAlert={(a) => setSelectedAlert(a)}
+                    onGoToReview={(a) => handleReviewAlert(a)}
+                    onGoToReports={() => setActivePage('reports')}
+                    onConfirmed={(updated) => {
+                      setSelectedAlert(updated);
+                      setLatestNotification(`ยืนยันผลวิเคราะห์ ${updated.alert_code} เสร็จสิ้น`);
+                      loadData();
+                    }}
+                  />
+                </div>
               </div>
             )}
 
@@ -786,27 +823,27 @@ export function App() {
               [
                 {
                   icon: <LayoutDashboard className="w-5 h-5" />,
-                  label: 'Dashboard & Upload',
+                  label: 'Dashboard & Upload (1)',
                   active: activePage === 'dashboard',
                   onClick: () => setActivePage('dashboard'),
                 },
                 {
                   icon: <ShieldAlert className="w-5 h-5" />,
-                  label: 'Analysis Workspace',
+                  label: 'Analysis Workspace (2)',
                   active: activePage === 'workspace',
                   badge: summary?.total_alerts ?? alerts.length,
                   onClick: () => setActivePage('workspace'),
                 },
                 {
                   icon: <UserCheck className="w-5 h-5" />,
-                  label: 'Analyst Review & Audit',
+                  label: 'Analyst Review & Audit (3)',
                   active: activePage === 'review',
                   badge: summary?.pending_review_count ?? 0,
                   onClick: () => setActivePage('review'),
                 },
                 {
                   icon: <FileBarChart2 className="w-5 h-5" />,
-                  label: 'Report (PDF / Excel)',
+                  label: 'Reports & Export (4)',
                   active: activePage === 'reports',
                   onClick: () => setActivePage('reports'),
                 },

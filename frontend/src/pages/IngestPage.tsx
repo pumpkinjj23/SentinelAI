@@ -13,6 +13,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { SecurityAlert } from '../types';
+import { FloatingToast } from '../components/FloatingToast';
 import {
   ingestCsvAlerts,
   ingestJsonAlerts,
@@ -74,6 +75,7 @@ export const IngestPage: React.FC<{
   onIngestSuccess: () => void;
   onSelectEventForDetails?: (alert: SecurityAlert) => void;
 }> = ({ alerts, workspaceId, userEmail, onIngestSuccess, onSelectEventForDetails }) => {
+  const [ingestTab, setIngestTab] = useState<'json' | 'csv' | 'manual'>('json');
   const [jsonInput, setJsonInput] = useState(PRESET_WAZUH_JSON);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -564,7 +566,7 @@ export const IngestPage: React.FC<{
         </div>
       </div>
 
-      {/* Status Alert Banner */}
+      {/* Status Alert Banner (Inline + Viewport Floating Toast) */}
       {message && (
         <div
           className={`p-4 rounded-2xl border flex items-center gap-3 text-xs font-bold ${
@@ -582,257 +584,282 @@ export const IngestPage: React.FC<{
         </div>
       )}
 
-      {/* 2. Upload JSON & Upload CSV Panels */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Upload JSON */}
-        <form
-          onSubmit={handleJsonSubmit}
-          className="sylva-glass-card rounded-[26px] p-6 space-y-4"
-        >
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <FileJson className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              Upload JSON (ไฟล์ .JSON หรือวาง Wazuh JSON Payload)
-            </h3>
-            <label className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-emerald-700 dark:text-emerald-400 border border-slate-300 dark:border-slate-600 cursor-pointer">
-              เลือกไฟล์ .JSON
-              <input
-                type="file"
-                accept=".json"
-                onChange={handleJsonFileUpload}
-                className="hidden"
-              />
-            </label>
+      <FloatingToast
+        type={message?.type ?? 'success'}
+        message={message?.text ?? null}
+        onClose={() => setMessage(null)}
+      />
+
+      {/* 2. Unified Tabbed Ingestion Workbench (7 cols) + Quick Event Selector (5 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="lg:col-span-7 sylva-glass-card rounded-[24px] p-5 space-y-4">
+          {/* Tab Switcher */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-700/80">
+            <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 gap-1">
+              <button
+                type="button"
+                onClick={() => setIngestTab('json')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                  ingestTab === 'json'
+                    ? 'bg-blue-700 text-white shadow-xs'
+                    : 'text-slate-700 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                <FileJson className="w-3.5 h-3.5" />
+                <span>JSON / Wazuh</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIngestTab('csv')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                  ingestTab === 'csv'
+                    ? 'bg-blue-700 text-white shadow-xs'
+                    : 'text-slate-700 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>CSV File</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIngestTab('manual')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                  ingestTab === 'manual'
+                    ? 'bg-blue-700 text-white shadow-xs'
+                    : 'text-slate-700 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                <PenTool className="w-3.5 h-3.5" />
+                <span>กรอกเอง (Manual)</span>
+              </button>
+            </div>
+
+            {ingestTab === 'json' && (
+              <label className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-blue-700 dark:text-blue-400 border border-slate-300 dark:border-slate-600 cursor-pointer">
+                เลือกไฟล์ .JSON
+                <input
+                  type="file"
+                  accept=".json"
+                  onChange={handleJsonFileUpload}
+                  className="hidden"
+                />
+              </label>
+            )}
           </div>
 
-          <textarea
-            rows={12}
-            value={jsonInput}
-            onChange={(e) => {
-              setJsonInput(e.target.value);
-              setValidationPreview(null);
-            }}
-            className="w-full font-mono text-xs bg-slate-950 text-emerald-300 border border-slate-700 rounded-2xl p-4 focus:outline-none focus:border-emerald-500"
-          />
+          {ingestTab === 'json' && (
+            <form onSubmit={handleJsonSubmit} className="space-y-3.5">
+              <textarea
+                rows={10}
+                value={jsonInput}
+                onChange={(e) => {
+                  setJsonInput(e.target.value);
+                  setValidationPreview(null);
+                }}
+                className="w-full font-mono text-xs bg-slate-950 text-emerald-300 border border-slate-700 rounded-2xl p-3.5 focus:outline-none focus:border-blue-500"
+              />
 
-          {validationPreview && (
-            <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-              {validationPreview}
+              {validationPreview && (
+                <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold text-blue-700 dark:text-blue-300">
+                  {validationPreview}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleValidateBeforeImport}
+                  className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-600 font-bold text-xs rounded-xl transition cursor-pointer"
+                >
+                  ตรวจสอบข้อมูลก่อนนำเข้า (Validate)
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-2.5 bg-blue-700 hover:bg-blue-600 text-white font-extrabold text-xs rounded-xl transition cursor-pointer shadow-sm"
+                >
+                  {loading ? 'กำลังนำเข้าและวิเคราะห์ด้วย AI...' : 'ยืนยันนำเข้าข้อมูล JSON'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {ingestTab === 'csv' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300 leading-relaxed">
+                  รองรับไฟล์ CSV จาก SIEM, Firewall หรือ Dataset เช่น CICIDS2017 และ Splunk BOTS โดยระบบจะแปลงให้อยู่ในรูปแบบมาตรฐานเดียวกับ Wazuh
+                </p>
+                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 shrink-0 ml-2">
+                  POST /api/alerts/ingest/csv
+                </span>
+              </div>
+
+              <label className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-600 bg-slate-50 dark:bg-slate-900/60 rounded-2xl p-8 flex flex-col items-center justify-center text-center cursor-pointer transition">
+                <Upload className="w-10 h-10 text-blue-700 dark:text-blue-400 mb-3" />
+                <span className="text-sm font-bold text-slate-900 dark:text-white">
+                  คลิกเพื่อเลือกไฟล์ .CSV สำหรับนำเข้าและวิเคราะห์
+                </span>
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-400 mt-1">
+                  รองรับไฟล์ CSV ที่มีฟิลด์ description, rule_level, hostname, src_ip, raw_log (หรืออัปโหลด JSON จาก `datasets/public_otrf_sample.json` ในแท็บ JSON)
+                </span>
+                <input
+                  type="file"
+                  accept=".csv"
+                  onChange={handleCsvUpload}
+                  className="hidden"
+                />
+              </label>
+
+              <div className="bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 space-y-1">
+                <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                  คอลัมน์ CSV ที่ระบบรองรับ:
+                </h4>
+                <p className="text-[11px] font-mono font-semibold text-blue-700 dark:text-blue-400 break-all">
+                  timestamp, alert_id, source, rule_id, rule_level, description, src_ip, dst_ip, username, hostname, domain, file_hash, protocol, raw_log
+                </p>
+              </div>
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={handleValidateBeforeImport}
-              className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-600 font-bold text-xs rounded-xl transition cursor-pointer"
-            >
-              ตรวจสอบข้อมูลก่อนนำเข้า (Validate)
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-xl transition cursor-pointer shadow-sm"
-            >
-              {loading ? 'กำลังนำเข้าและวิเคราะห์ด้วย AI...' : 'ยืนยันนำเข้าข้อมูล JSON'}
-            </button>
-          </div>
-        </form>
+          {ingestTab === 'manual' && (
+            <form onSubmit={handleManualAlertSubmit} className="space-y-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                    Alert Source
+                  </label>
+                  <input
+                    type="text"
+                    value={manualSource}
+                    onChange={(e) => setManualSource(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                    Rule ID
+                  </label>
+                  <input
+                    type="text"
+                    value={manualRuleId}
+                    onChange={(e) => setManualRuleId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                    Rule Level (1–15)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={15}
+                    value={manualRuleLevel}
+                    onChange={(e) => setManualRuleLevel(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
 
-        {/* Upload CSV */}
-        <div className="sylva-glass-card rounded-[26px] p-6 flex flex-col justify-between space-y-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <FileSpreadsheet className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                Upload CSV (อัปโหลดไฟล์ CSV Security Logs)
-              </h3>
-              <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                POST /api/alerts/ingest/csv
-              </span>
-            </div>
-            <p className="text-xs font-medium text-slate-600 dark:text-slate-300 leading-relaxed">
-              รองรับไฟล์ CSV จาก SIEM, Firewall หรือ Dataset เช่น CICIDS2017 และ Splunk BOTS โดยระบบจะแปลงให้อยู่ในรูปแบบมาตรฐานเดียวกับ Wazuh
-            </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                    Target Hostname
+                  </label>
+                  <input
+                    type="text"
+                    value={manualHostname}
+                    onChange={(e) => setManualHostname(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                    Source IP
+                  </label>
+                  <input
+                    type="text"
+                    value={manualSrcIp}
+                    onChange={(e) => setManualSrcIp(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                    Destination IP
+                  </label>
+                  <input
+                    type="text"
+                    value={manualDstIp}
+                    onChange={(e) => setManualDstIp(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
 
-            <label className="mt-4 border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 bg-slate-50 dark:bg-slate-900/60 rounded-2xl p-8 flex flex-col items-center justify-center text-center cursor-pointer transition">
-              <Upload className="w-10 h-10 text-emerald-600 dark:text-emerald-400 mb-3" />
-              <span className="text-sm font-bold text-slate-900 dark:text-white">
-                คลิกเพื่อเลือกไฟล์ .CSV สำหรับนำเข้าและวิเคราะห์
-              </span>
-              <span className="text-xs font-medium text-slate-600 dark:text-slate-400 mt-1">
-                รองรับไฟล์ CSV ที่มีฟิลด์ description, rule_level, hostname, src_ip, raw_log (หรืออัปโหลด JSON จาก `datasets/public_otrf_sample.json` ด้านซ้าย)
-              </span>
-              <input
-                type="file"
-                accept=".csv"
-                onChange={handleCsvUpload}
-                className="hidden"
-              />
-            </label>
-          </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                  Event Description (รายละเอียดเหตุการณ์)
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={manualDesc}
+                  onChange={(e) => setManualDesc(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
+                />
+              </div>
 
-          <div className="bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 space-y-1.5">
-            <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200">
-              คอลัมน์ CSV ที่ระบบรองรับ:
-            </h4>
-            <p className="text-[11px] font-mono font-semibold text-emerald-700 dark:text-emerald-400 break-all">
-              timestamp, alert_id, source, rule_id, rule_level, description, src_ip, dst_ip, username, hostname, domain, file_hash, protocol, raw_log
-            </p>
-          </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                  ข้อมูล Log ต้นฉบับ (Raw Log)
+                </label>
+                <textarea
+                  rows={2}
+                  value={manualRawLog}
+                  onChange={(e) => setManualRawLog(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl text-xs font-mono bg-slate-950 text-emerald-300 border border-slate-700"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-2.5 rounded-xl bg-blue-700 hover:bg-blue-600 text-white text-xs font-extrabold shadow-sm cursor-pointer"
+              >
+                {loading ? 'กำลังเริ่มวิเคราะห์...' : 'เริ่มวิเคราะห์เหตุการณ์ที่กรอกนี้ทันที (Analyze Event)'}
+              </button>
+            </form>
+          )}
         </div>
-      </div>
-
-      {/* 2.5 กรอกข้อมูล Alert ด้วยตนเอง (Manual Alert Input) & เลือกเหตุการณ์ที่ต้องการวิเคราะห์ */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <form
-          onSubmit={handleManualAlertSubmit}
-          className="lg:col-span-7 sylva-glass-card rounded-[26px] p-6 space-y-4 border-2 border-emerald-500/35"
-        >
-          <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700/80 pb-3">
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-              <PenTool className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              กรอกข้อมูล Alert ด้วยตนเอง (Manual Alert Input Form)
-            </h3>
-            <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-              วิเคราะห์เหตุการณ์ทีละรายการได้ทันที
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                Alert Source
-              </label>
-              <input
-                type="text"
-                value={manualSource}
-                onChange={(e) => setManualSource(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                Rule ID
-              </label>
-              <input
-                type="text"
-                value={manualRuleId}
-                onChange={(e) => setManualRuleId(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                Rule Level (1–15)
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={15}
-                value={manualRuleLevel}
-                onChange={(e) => setManualRuleLevel(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-xl text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                Target Hostname
-              </label>
-              <input
-                type="text"
-                value={manualHostname}
-                onChange={(e) => setManualHostname(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                Source IP
-              </label>
-              <input
-                type="text"
-                value={manualSrcIp}
-                onChange={(e) => setManualSrcIp(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                Destination IP
-              </label>
-              <input
-                type="text"
-                value={manualDstIp}
-                onChange={(e) => setManualDstIp(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-              Event Description (รายละเอียดเหตุการณ์)
-            </label>
-            <input
-              type="text"
-              required
-              value={manualDesc}
-              onChange={(e) => setManualDesc(e.target.value)}
-              className="w-full px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-              ข้อมูล Log ต้นฉบับ (Raw Log)
-            </label>
-            <textarea
-              rows={2}
-              value={manualRawLog}
-              onChange={(e) => setManualRawLog(e.target.value)}
-              className="w-full px-3.5 py-2 rounded-xl text-xs font-mono bg-slate-950 text-emerald-300 border border-slate-700"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-sm cursor-pointer"
-          >
-            {loading ? 'กำลังเริ่มวิเคราะห์...' : 'เริ่มวิเคราะห์เหตุการณ์ที่กรอกนี้ทันที (Analyze Event)'}
-          </button>
-        </form>
 
         {/* เลือกเหตุการณ์ที่ต้องการวิเคราะห์ (Select Event to Analyze) */}
-        <div className="lg:col-span-5 sylva-glass-card rounded-[26px] p-6 flex flex-col justify-between space-y-4">
+        <div className="lg:col-span-5 sylva-glass-card rounded-[24px] p-5 flex flex-col justify-between space-y-4">
           <div className="space-y-3">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700/80 pb-3">
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
                 เลือกเหตุการณ์ที่ต้องการวิเคราะห์ ({alerts.length} รายการ)
               </h3>
-              <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                คลิกเพื่อไปหน้า Analysis Workspace
+              <span className="text-xs font-bold text-blue-700 dark:text-blue-400">
+                คลิกเปิด Workspace
               </span>
             </div>
 
-            <div className="space-y-2 max-h-[310px] overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
               {alerts.slice(0, 8).map((a) => (
                 <button
                   key={a.id}
                   type="button"
                   onClick={() => onSelectEventForDetails && onSelectEventForDetails(a)}
-                  className="w-full text-left p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50 dark:bg-slate-900/80 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 transition cursor-pointer flex items-center justify-between gap-2"
+                  className="w-full text-left p-3 rounded-2xl bg-slate-50 hover:bg-blue-50 dark:bg-slate-900/80 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-blue-500 transition cursor-pointer flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-extrabold text-emerald-700 dark:text-emerald-400">
+                      <span className="font-mono text-xs font-extrabold text-blue-700 dark:text-blue-400">
                         {a.alert_code}
                       </span>
-                      <span className="text-[11px] font-mono font-bold text-slate-500">
+                      <span className="text-[11px] font-mono font-bold text-slate-500 tabular-nums">
                         [{a.analysis?.severity}] Score: {a.analysis?.risk_score}
                       </span>
                     </div>
@@ -840,8 +867,8 @@ export const IngestPage: React.FC<{
                       {a.description}
                     </div>
                   </div>
-                  <span className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold shrink-0 inline-flex items-center gap-1">
-                    ดูรายละเอียด <ArrowRight className="w-3 h-3" />
+                  <span className="px-2.5 py-1 rounded-lg bg-blue-700 text-white text-[11px] font-extrabold shrink-0 inline-flex items-center gap-1">
+                    วิเคราะห์ <ArrowRight className="w-3 h-3" />
                   </span>
                 </button>
               ))}

@@ -58,7 +58,7 @@
 | **ORM & Data Validation** | **SQLAlchemy 2.0 + Pydantic v2** | จัดการโครงสร้างฐานข้อมูลและตรวจสอบความถูกต้องของข้อมูล (Schema Validation) |
 | **Database & Storage** | **SQLite (`sentinelai.db`, `secure_delete=ON`) / PostgreSQL 16** | เก็บตารางข้อมูลรวมถึง `temporary_sessions` (เก็บเฉพาะ `SHA-256` ของ Token) และลบข้อมูลชั่วคราวครบ 5 ตารางเฉพาะ Session ปัจจุบันเมื่อกด End Session หรือหมดอายุ |
 | **AI & Threat Analysis** | **Deterministic Rule Engine + Hybrid AI Engine + MITRE Mapper** | คำนวณ Risk Score (`0–100`) รองรับ Wazuh Rule Level `0–16`, สกัด IOC, จับคู่ MITRE ATT&CK และสรุปผลวิเคราะห์ภาษาไทยพร้อม `evidence_citations` (รองรับปลั๊กอินเสริม Gemini / OpenAI / Ollama) |
-| **Automated Testing** | **Pytest (`TC01`–`TC21`, 21/21 Passed)** | ทดสอบครบวงจร: Ingest, Deduplication, Risk Score, MITRE Mapping, Ground Truth, Wipe (`TC15`), LLM Adapter (`TC16`), IDOR/RBAC (`TC17`), Temporary Session + Upload Guards (`TC18`), Event 7040 & SCA (`TC19`), Extended Benchmark 32 เคส & Rate Limit (`TC20`) และ OTRF Public Telemetry (`TC21`) |
+| **Automated Testing** | **Pytest (`TC01`–`TC18`, 18/18 Passed)** | ทดสอบครบวงจร: Ingest, Deduplication, Risk Score, MITRE Mapping, Ground Truth (`Precision/Recall/F1`), Wipe (`TC15`), LLM Adapter (`TC16`), IDOR/RBAC (`TC17`) และ Temporary Session Token + Upload Limits (`TC18`) |
 
 ---
 
@@ -137,12 +137,10 @@ d:\fightikeeee\
 ├── app.bundle.js                              # ไฟล์ JS Bundle สำหรับ GitHub Pages (สร้างอัตโนมัติจาก npm run build)
 ├── .nojekyll                                  # ปิดการประมวลผล Jekyll บน GitHub Pages
 │
-├── datasets\                                  # ชุดข้อมูลสาธารณะจริงและชุด Benchmark สำหรับทดสอบนำเข้าและประเมินผล
-│   ├── public_otrf_sample.json                # ข้อมูล Log สาธารณะจริง 18 เหตุการณ์ จาก OTRF Security-Datasets / Mordor (โจมตีจริง 10 + ปกติ 8)
-│   ├── public_otrf_ground_truth.json          # ข้อมูลเฉลย Ground-Truth สำหรับชุด OTRF ทั้ง 18 เหตุการณ์
-│   ├── convert_otrf_to_sentinelai.py          # สคริปต์สกัดและแปลงข้อมูล OTRF Winlogbeat/NXLog ดิบ พร้อมแนบ _otrf_provenance
-│   ├── extended_benchmark_alerts.json         # ชุด Benchmark 32 เหตุการณ์ (Gray-zone, Event 7040, SCA และเคส FP/FN)
-│   └── extended_ground_truth.json             # ข้อมูลเฉลย Ground-Truth สำหรับชุด Extended Benchmark 32 เหตุการณ์
+├── datasets\                                  # ชุดข้อมูลตัวอย่างสำหรับทดสอบนำเข้าและประเมินผล
+│   ├── sample_wazuh_alerts.json               # ข้อมูลตัวอย่าง Wazuh Security Alerts รูปแบบ JSON (7 รายการ)
+│   ├── sample_security_logs.csv               # ข้อมูลตัวอย่าง Multi-Source Security Logs รูปแบบ CSV (5 รายการ: CICIDS2017, Splunk, Wazuh)
+│   └── ground_truth_eval.json                 # ข้อมูลเฉลย Ground-Truth (12 เคส) สำหรับคำนวณ Precision / Recall / F1-Score
 │
 ├── docs\                                      # เอกสารประกอบโครงงาน
 │   ├── proposal.md                            # ข้อเสนอโครงงานและแผนการดำเนินงาน (Project Proposal & Roadmap)
@@ -177,7 +175,7 @@ d:\fightikeeee\
 │   │       ├── ioc_enrichment.py              # Module 2: สกัดและตรวจสอบ IP, Domain, File Hash กับฐานข้อมูล Threat Intel
 │   │       └── triage_pipeline.py             # ตัวประสานงาน Pipeline ทั้งหมด (Normalization -> IOC -> MITRE -> Risk Scoring -> AI Analysis)
 │   └── tests\
-│       └── test_sentinel.py                   # ชุดทดสอบอัตโนมัติ 21 ข้อ (TC01–TC21: Ingest, Scoring, OTRF & Benchmark Eval, LLM Adapters, IDOR/RBAC, Session Token & TTL)
+│       └── test_sentinel.py                   # ชุดทดสอบอัตโนมัติ 18 ข้อ (TC01–TC18: Ingest, Scoring, Ground Truth, LLM Adapters, IDOR/RBAC, Temporary Session Token & TTL)
 │
 └── frontend\                                  # ระบบหน้าบ้าน (React 18 + TypeScript + Tailwind CSS)
     ├── Dockerfile                             # Dockerfile สำหรับสร้างอิมเมจ Frontend (Node Build + Nginx Proxy)
@@ -230,35 +228,11 @@ d:\fightikeeee\
 
 ---
 
-## 5.2 แหล่งที่มาของชุดข้อมูลทดสอบและ Benchmark (Dataset Provenance)
-
-ชุดข้อมูลในโฟลเดอร์ [`datasets/`](datasets/) ปัจจุบันประกอบด้วย 5 ไฟล์ แบ่งที่มาออกเป็น **2 ส่วนชัดเจน** ดังนี้:
-
-### 1. ชุดข้อมูลสาธารณะจริงจากภายนอก — 18 เหตุการณ์ (`public_otrf_sample.json`)
-- **ไฟล์:** [`datasets/public_otrf_sample.json`](datasets/public_otrf_sample.json) และเฉลย [`datasets/public_otrf_ground_truth.json`](datasets/public_otrf_ground_truth.json)
-- **สคริปต์สกัดและแปลงข้อมูล:** [`datasets/convert_otrf_to_sentinelai.py`](datasets/convert_otrf_to_sentinelai.py)
-- **แหล่งที่มา:** ดาวน์โหลด Raw Windows Security & Sysmon Logs (Winlogbeat / NXLog) จากโครงการโอเพนซอร์ส **OTRF Security-Datasets (เดิมชื่อ Mordor)** บน GitHub (`https://github.com/OTRF/Security-Datasets`) โดยคงฟิลด์ Log ต้นฉบับและบันทึกข้อมูลอ้างอิงต้นทาง (`_otrf_provenance`: `source_archive`, `source_event_index`, `source_url`, `label_note`) จาก **4 ไฟล์ต้นทาง**:
-  1. `cmd_mshta_vbscript_execute_psh.zip` — https://github.com/OTRF/Security-Datasets/blob/master/datasets/atomic/windows/defense_evasion/host/cmd_mshta_vbscript_execute_psh.zip
-  2. `psh_input_capture_promptforcreds.zip` — https://github.com/OTRF/Security-Datasets/blob/master/datasets/atomic/windows/credential_access/host/psh_input_capture_promptforcreds.zip
-  3. `covenant_copy_smb_CreateRequest.zip` — https://github.com/OTRF/Security-Datasets/blob/master/datasets/atomic/windows/lateral_movement/host/covenant_copy_smb_CreateRequest.zip
-  4. `covenant_dcsync_dcerpc_drsuapi_DsGetNCChanges.zip` — https://github.com/OTRF/Security-Datasets/blob/master/datasets/atomic/windows/credential_access/host/covenant_dcsync_dcerpc_drsuapi_DsGetNCChanges.zip
-- **องค์ประกอบ 18 เหตุการณ์:**
-  - **พฤติกรรมโจมตี/หลังเจาะระบบจริง 10 รายการ (`otrf-001`–`otrf-010`):** การล้าง Audit Log (Event ID `1102` / `T1070.001`), `mshta.exe` เรียก PowerShell (`T1218.005`, `T1059.001`), การเข้าถึง SMB `C$` Share (`Event ID 5145` / `T1021.002`) และวางไฟล์ `GruntHTTP.exe` (`Sysmon 11` / `T1105`), Active Directory DCSync (`Event ID 4662` / `T1003.006`), การเข้าถึง `lsass.exe` (`Sysmon 10` / `T1003.001`), การเชื่อมต่อ C2 (`Sysmon 3` / `T1105`) และการโหลด `credui.dll` หลอกขอรหัสผ่าน (`Sysmon 7` / `T1056.002`)
-  - **เหตุการณ์ระบบปฏิบัติการ Windows ปกติจากไฟล์จับเดียวกัน 8 รายการ (`otrf-011`–`otrf-018`):** Windows Filtering Platform permit (`AzureGuestAgent`, `svchost.exe`, `WORKSTATION5`), `TrustedInstaller.exe`, กิจกรรม `svchost.exe` (`Sysmon 5`, `7`, `10`) และ `Explorer.EXE` → `conhost.exe`
-
-### 2. ชุด Extended Benchmark ที่สร้างเพิ่มเติมในโปรเจกต์ — 32 เหตุการณ์ (`extended_benchmark_alerts.json`)
-- **ไฟล์:** [`datasets/extended_benchmark_alerts.json`](datasets/extended_benchmark_alerts.json) และเฉลย [`datasets/extended_ground_truth.json`](datasets/extended_ground_truth.json)
-- **แหล่งที่มา:** ชุดทดสอบที่ออกแบบและสร้างเพิ่มเติมในโปรเจกต์ตามโครงสร้างของ Wazuh Alert ร่วมกับเคส Windows Event `7040` (BITS) และ Wazuh SCA CIS Benchmark เพื่อใช้วัดขอบเขตเคสก้ำกึ่ง (Gray-zone), False Positive และ False Negative (เช่น `bench-017`, `bench-018`, `bench-022`, `bench-023`, `bench-025`, `bench-029`, `bench-030`)
-
----
-
 ## 6. ผลการทดสอบอัตโนมัติและเอกสารประกอบโครงการ (Test Results & Documentation)
-- **Automated Test Suite (`pytest`):** ผ่านครบ **`21 / 21` Test Cases (`TC01`–`TC21`)** *(รวมทดสอบ Session Isolation & Upload Guards `TC18`, Wazuh Event 7040 & SCA `TC19`, Extended Benchmark 32 เคส & Rate Limit `TC20`, และ OTRF Public Telemetry Ingestion & Eval `TC21`)*
-- **Empirical Evaluation — OTRF Public Dataset ([public_otrf_sample.json](datasets/public_otrf_sample.json), `N = 18` | Deterministic Rule + IOC + MITRE Engine):**
-  - **Accuracy:** `100.0%` | **Precision:** `100.0%` | **Recall:** `100.0%` | **F1-Score:** `100.0%` | **FPR:** `0.0%` (`TP = 10, TN = 8, FP = 0, FN = 0`) | **MITRE Mapping Accuracy:** `100.0%`
-- **Empirical Evaluation — Extended Benchmark ([extended_benchmark_alerts.json](datasets/extended_benchmark_alerts.json), `N = 32` | Deterministic Rule + IOC + MITRE Engine):**
-  - **Accuracy:** `93.8%` | **Precision:** `100.0%` | **Recall:** `88.9%` | **F1-Score:** `94.1%` | **FPR:** `0.0%` (`TP = 16, TN = 14, FP = 0, FN = 2`)
-  - **Severity Accuracy:** `90.6%` | **MITRE Mapping Accuracy:** `100.0%`
+- **Automated Test Suite (`pytest`):** ผ่านครบ **`18 / 18` Test Cases (`TC01`–`TC18`)** *(รวมทดสอบ Temporary Session Token, Session Isolation, Per-Session End Session, TTL Expiration และ Upload Guards ใน `TC18`)*
+- **Ground Truth Evaluation ([ground_truth_eval.json](file:///d:/fightikeeee/datasets/ground_truth_eval.json), `N = 12`):**
+  - **Precision:** `100.0%` (`TP = 10, FP = 0`) | **Recall:** `100.0%` (`TN = 2, FN = 0`) | **F1-Score:** `100.0%`
+  - **Severity Exact Match:** `91.7%` (11/12) | **MITRE Mapping Accuracy:** `100.0%` (12/12)
 - [Project Proposal & Roadmap](file:///d:/fightikeeee/docs/proposal.md)
 - [Software Requirement Specification (SRS)](file:///d:/fightikeeee/docs/requirements_srs.md)
 - [System Architecture & Temporary Session Workflow Diagram](file:///d:/fightikeeee/docs/architecture.md)
@@ -274,7 +248,7 @@ d:\fightikeeee\
 
 ### วิธีที่ 2: รันบนเครื่องแบบ Local (FastAPI พอร์ต 8080 + Frontend Dev Server พอร์ต 3000)
 
-1. **รันชุดทดสอบอัตโนมัติ (21 Test Cases) และเปิดเซิร์ฟเวอร์ Backend:**
+1. **รันชุดทดสอบอัตโนมัติ (18 Test Cases) และเปิดเซิร์ฟเวอร์ Backend:**
    ```powershell
    cd d:\fightikeeee\backend
    python -m pytest -q

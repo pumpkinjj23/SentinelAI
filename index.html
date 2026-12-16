@@ -6,7 +6,7 @@
     <title>SentinelAI — AI-Assisted Security Alert Analysis & Rule-Based Risk Prioritization</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
       tailwind.config = {
@@ -15,7 +15,7 @@
           extend: {
             fontFamily: {
               sans: ['Plus Jakarta Sans', 'Noto Sans Thai', 'Inter', 'sans-serif'],
-              mono: ['JetBrains Mono', 'monospace'],
+              mono: ['Fira Code', 'JetBrains Mono', 'Consolas', 'monospace'],
             },
             maxWidth: {
               '9xl': '96rem',
@@ -27,15 +27,43 @@
     <style>
       :root {
         --sylva-ease: cubic-bezier(0.22, 1, 0.36, 1);
+        --color-primary: #1d4ed8;
+        --color-primary-hover: #1e40af;
+        --color-surface-light: #ffffff;
+        --color-canvas-light: #f4f7fb;
+        --color-border-light: #cbd5e1;
+        --color-surface-dark: #11182c;
+        --color-canvas-dark: #0a0f1e;
+        --color-border-dark: rgba(59, 130, 246, 0.22);
       }
       body {
         font-family: 'Plus Jakarta Sans', 'Noto Sans Thai', 'Inter', system-ui, sans-serif;
         overflow-x: clip;
         -webkit-overflow-scrolling: touch;
         overscroll-behavior-y: none;
+        font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+      }
+      .tabular-nums {
+        font-variant-numeric: tabular-nums;
       }
       button, a {
         -webkit-tap-highlight-color: transparent;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid #2563eb !important;
+        outline-offset: 2px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+          scroll-behavior: auto !important;
+        }
       }
       @media (min-width: 1024px) {
         body {
@@ -43,70 +71,64 @@
         }
       }
 
-      /* Mobile GPU Stability: avoid multi-layer gradient/grid repaints and layout-transition flicker on phones */
+      /* Mobile GPU Stability */
       @media (max-width: 1023px) {
         .theme-bg-dark {
-          background-image: linear-gradient(180deg, #050a18 0%, #091229 100%) !important;
+          background-image: linear-gradient(180deg, #070d1d 0%, #0a1226 100%) !important;
         }
         .theme-bg-light {
-          background-image: linear-gradient(180deg, #f5f7fc 0%, #e7edf7 100%) !important;
+          background-image: linear-gradient(180deg, #f4f7fb 0%, #eaf0f8 100%) !important;
         }
         .sylva-glass-card {
           transition: none !important;
         }
       }
 
-      /* Cybersecurity SOC Deep Navy Blue Canvas (Inspired by Microsoft Sentinel / Enterprise SOC) */
+      /* Precision Cobalt & Slate Canvas (SOC Operations Shell) */
       .theme-bg-dark {
-        background-color: #040814;
+        background-color: #070c1a;
         background-image:
-          radial-gradient(circle at 12% 8%, rgba(30, 58, 138, 0.28) 0px, transparent 44%),
-          radial-gradient(circle at 88% 12%, rgba(29, 78, 216, 0.20) 0px, transparent 46%),
-          linear-gradient(rgba(96, 165, 250, 0.04) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(96, 165, 250, 0.04) 1px, transparent 1px),
-          linear-gradient(180deg, #050a18 0%, #091229 50%, #040814 100%);
-        background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px, 100% 100%;
+          radial-gradient(circle at 14% 6%, rgba(37, 99, 235, 0.18) 0px, transparent 42%),
+          radial-gradient(circle at 86% 12%, rgba(56, 189, 248, 0.10) 0px, transparent 40%),
+          linear-gradient(180deg, #070c1a 0%, #0b1224 55%, #070c1a 100%);
       }
 
       .theme-bg-light {
-        background-color: #eef2f9;
+        background-color: #f1f5fa;
         background-image:
-          radial-gradient(at 10% 8%, rgba(30, 58, 138, 0.09) 0px, transparent 45%),
-          radial-gradient(at 90% 12%, rgba(29, 78, 216, 0.07) 0px, transparent 45%),
-          linear-gradient(rgba(15, 23, 42, 0.03) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(15, 23, 42, 0.03) 1px, transparent 1px),
-          linear-gradient(180deg, #f5f7fc 0%, #e7edf7 100%);
-        background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px, 100% 100%;
+          radial-gradient(at 10% 8%, rgba(29, 78, 216, 0.06) 0px, transparent 44%),
+          radial-gradient(at 90% 10%, rgba(14, 165, 233, 0.05) 0px, transparent 42%),
+          linear-gradient(180deg, #f4f7fb 0%, #e9eff7 100%);
       }
 
-      /* SOC Command Shell & Glass Cards (No nested backdrop-filter so fixed modals cover full viewport) */
+      /* App Shell & Elevated Cards */
       .sylva-shell {
-        background: rgba(8, 14, 30, 0.94);
-        border: 1px solid rgba(59, 130, 246, 0.22);
-        box-shadow: 0 24px 64px -12px rgba(0, 0, 0, 0.72), 0 0 32px -16px rgba(30, 58, 138, 0.4);
+        background: rgba(10, 15, 30, 0.96);
+        border: 1px solid rgba(59, 130, 246, 0.20);
+        box-shadow: 0 20px 56px -12px rgba(0, 0, 0, 0.68);
       }
       html:not(.dark) .sylva-shell {
-        background: rgba(255, 255, 255, 0.96);
-        border: 1px solid rgba(191, 207, 230, 0.95);
-        box-shadow: 0 20px 50px -12px rgba(15, 23, 42, 0.1);
+        background: rgba(255, 255, 255, 0.98);
+        border: 1px solid #cbd5e1;
+        box-shadow: 0 16px 40px -12px rgba(15, 23, 42, 0.08);
       }
 
       .sylva-glass-card {
-        background: linear-gradient(180deg, rgba(14, 23, 46, 0.94) 0%, rgba(9, 16, 34, 0.96) 100%);
-        border: 1px solid rgba(59, 130, 246, 0.18);
-        box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.45);
+        background: linear-gradient(180deg, rgba(17, 24, 44, 0.96) 0%, rgba(12, 18, 34, 0.98) 100%);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        box-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.42);
         transition: border-color 0.2s var(--sylva-ease), box-shadow 0.2s var(--sylva-ease);
       }
       .sylva-glass-card:hover {
-        border-color: rgba(96, 165, 250, 0.38);
+        border-color: rgba(56, 189, 248, 0.34);
       }
       html:not(.dark) .sylva-glass-card {
         background: #ffffff;
-        border: 1px solid #d7e0ef;
-        box-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.05);
+        border: 1px solid #dbe4f0;
+        box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.05);
       }
       html:not(.dark) .sylva-glass-card:hover {
-        border-color: rgba(30, 58, 138, 0.4);
+        border-color: rgba(29, 78, 216, 0.35);
       }
 
       /* Deep Navy Blue Primary Accent Harmonization (#1e3a8a / #1e40af)
@@ -198,6 +220,6 @@
   </head>
   <body class="antialiased selection:bg-emerald-500 selection:text-white">
     <div id="root"></div>
-    <script src="./app.bundle.js?v=1797324886047"></script>
+    <script src="./app.bundle.js?v=1797407879526"></script>
   </body>
 </html>

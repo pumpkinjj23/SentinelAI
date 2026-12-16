@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   UserCheck,
   CheckCircle2,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { SecurityAlert } from '../types';
 import { SeverityBadge, StatusBadge } from '../components/SeverityBadge';
+import { FloatingToast } from '../components/FloatingToast';
 import {
   reanalyzeAlert,
   submitAnalystDecision,
@@ -64,6 +65,7 @@ export const AnalystReviewPage: React.FC<AnalystReviewPageProps> = ({
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
+  const commentRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     if (activeAlert?.analysis) {
@@ -99,6 +101,7 @@ export const AnalystReviewPage: React.FC<AnalystReviewPageProps> = ({
         type: 'error',
         text: 'กรุณากรอกความคิดเห็นประกอบการตัดสินใจอย่างน้อย 3 ตัวอักษร',
       });
+      commentRef.current?.focus();
       return;
     }
 
@@ -484,12 +487,22 @@ export const AnalystReviewPage: React.FC<AnalystReviewPageProps> = ({
                 เพิ่มความคิดเห็น (Comment)
               </label>
               <textarea
+                ref={commentRef}
                 rows={3}
                 placeholder="เช่น ตรวจสอบแล้ว พบหลักฐานสอดคล้อง..."
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl text-sm font-medium bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                className={`w-full px-4 py-3 rounded-xl text-sm font-medium bg-white dark:bg-slate-900 border text-slate-900 dark:text-white focus:outline-none ${
+                  feedback?.type === 'error'
+                    ? 'border-rose-500 ring-1 ring-rose-500/40'
+                    : 'border-slate-300 dark:border-slate-700 focus:border-emerald-500'
+                }`}
               />
+              {feedback?.type === 'error' && (
+                <p className="text-xs font-bold text-rose-600 dark:text-rose-400 mt-1.5">
+                  {feedback.text}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-2.5">
@@ -504,6 +517,30 @@ export const AnalystReviewPage: React.FC<AnalystReviewPageProps> = ({
           </form>
         </div>
       </div>
+
+      {/* แจ้งเตือนลอยบนหน้าจอ เห็นได้ทันทีไม่ว่าจะเลื่อนอยู่ตรงไหนของหน้า */}
+      <FloatingToast
+        type={feedback?.type ?? 'success'}
+        message={feedback?.text ?? null}
+        onClose={() => setFeedback(null)}
+        actions={
+          feedback?.type === 'success' ? (
+            <button
+              type="button"
+              onClick={() =>
+                exportPrintableRemediationReport(
+                  [activeAlert],
+                  `รายงานผลการอนุมัติและวิธีแก้ไขภัยคุกคาม (${activeAlert.alert_code})`
+                )
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-700 hover:bg-blue-600 text-white text-[11px] font-extrabold cursor-pointer"
+            >
+              <Printer className="w-3 h-3" />
+              พิมพ์ / ดาวน์โหลด Report
+            </button>
+          ) : undefined
+        }
+      />
     </div>
   );
 };
