@@ -1,13 +1,8 @@
 import {
   AuditLog,
   DashboardSummary,
-  ImportHistoryRecord,
-  IncidentReportResponse,
   SecurityAlert,
-  SOCUserIdentity,
   WorkspaceInfo,
-  WorkspaceInvitationInfo,
-  WorkspaceMemberInfo,
 } from '../types';
 import {
   buildLocalDashboardSummary,
@@ -15,11 +10,9 @@ import {
   loadLocalAlerts,
   loadLocalAuditLogs,
   localClearTemporary,
-  localDeleteEvidenceImage,
   localIngestPayloads,
   localSeedDemo,
   localSubmitDecision,
-  localUploadEvidenceImage,
 } from './browserFallbackEngine';
 
 const API_BASE = '/api';
@@ -28,6 +21,41 @@ const SESSION_WORKSPACE_KEY = 'sentinelai_session_workspace_id';
 const SESSION_CLEARED_KEY = 'sentinelai_session_cleared';
 
 let activeStartPromise: Promise<{ token: string; workspace_id: string } | null> | null = null;
+
+// --- Internal Request & Session Helpers ---
+
+function buildScopedQuery(
+  workspaceId?: string,
+  userEmail?: string,
+  extra?: Record<string, string | undefined>
+): string {
+  const qs = new URLSearchParams();
+  const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
+  if (scopedWs) qs.set('workspace_id', scopedWs);
+  if (userEmail) qs.set('user_email', userEmail);
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) {
+      if (v && v !== 'ALL') qs.set(k, v);
+    }
+  }
+  const encoded = qs.toString();
+  return encoded ? `?${encoded}` : '';
+}
+
+function clearSessionClearedFlag(): void {
+  try {
+    window.sessionStorage.removeItem(SESSION_CLEARED_KEY);
+  } catch {
+    // ignore storage access restrictions
+  }
+}
+
+async function throwApiError(res: Response, fallbackMessage: string): Promise<never> {
+  const err = await res.json().catch(() => ({}));
+  throw new Error(err.detail || fallbackMessage);
+}
+
+// --- Temporary Session Management ---
 
 export function getStoredSessionToken(): string | null {
   try {
@@ -131,31 +159,7 @@ async function apiFetch(input: string, init: RequestInit = {}): Promise<Response
   return res;
 }
 
-export async function verifyPasswordlessEmail(payload: {
-  email: string;
-  display_name?: string;
-}): Promise<{
-  status: string;
-  user: SOCUserIdentity;
-  workspaces_joined: number;
-}> {
-  const res = await fetch(`${API_BASE}/access/verify-email`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'ไม่สามารถยืนยันตัวตนด้วยอีเมลได้');
-  }
-  return res.json();
-}
-
-export async function fetchKnownUsers(): Promise<SOCUserIdentity[]> {
-  const res = await fetch(`${API_BASE}/users`);
-  if (!res.ok) throw new Error('Failed to load users');
-  return res.json();
-}
+// --- Workspaces & Dashboard ---
 
 export async function fetchWorkspaces(userEmail?: string): Promise<WorkspaceInfo[]> {
   try {
@@ -168,207 +172,13 @@ export async function fetchWorkspaces(userEmail?: string): Promise<WorkspaceInfo
   }
 }
 
-export async function createWorkspace(payload: {
-  name: string;
-  description?: string;
-  owner_email?: string;
-  owner_name?: string;
-}): Promise<WorkspaceInfo> {
-  const res = await fetch(`${API_BASE}/workspaces`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'ไม่สามารถสร้าง Workspace ได้');
-  }
-  return res.json();
-}
-
-export async function deleteWorkspaceById(
-  workspaceId: string,
-  userEmail?: string
-): Promise<{ status: string; workspace_code: string; name: string }> {
-  const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-  const res = await fetch(`${API_BASE}/workspaces/${encodeURIComponent(workspaceId)}${qs}`, {
-    method: 'DELETE',
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'ไม่สามารถลบ Workspace ได้');
-  }
-  return res.json();
-}
-
-export async function fetchWorkspaceMembers(
-  workspaceId: string,
-  userEmail?: string
-): Promise<WorkspaceMemberInfo[]> {
-  const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-  const res = await fetch(
-    `${API_BASE}/workspaces/${encodeURIComponent(workspaceId)}/members${qs}`
-  );
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'ไม่สามารถดึงรายชื่อสมาชิกได้');
-  }
-  return res.json();
-}
-
-export async function updateWorkspaceMember(
-  workspaceId: string,
-  memberId: number,
-  payload: { role?: 'OWNER' | 'ANALYST' | 'VIEWER'; status?: 'ACTIVE' | 'SUSPENDED' },
-  userEmail?: string
-): Promise<WorkspaceMemberInfo> {
-  const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-  const res = await fetch(
-    `${API_BASE}/workspaces/${encodeURIComponent(workspaceId)}/members/${memberId}${qs}`,
-    {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }
-  );
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'ไม่สามารถแก้ไขสิทธิ์สมาชิกได้');
-  }
-  return res.json();
-}
-
-export async function removeWorkspaceMember(
-  workspaceId: string,
-  memberId: number,
-  userEmail?: string
-): Promise<{ status: string; email: string }> {
-  const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-  const res = await fetch(
-    `${API_BASE}/workspaces/${encodeURIComponent(workspaceId)}/members/${memberId}${qs}`,
-    { method: 'DELETE' }
-  );
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'ไม่สามารถลบสมาชิกออกจากห้องได้');
-  }
-  return res.json();
-}
-
-export async function fetchMyPendingInvitations(
-  userEmail: string
-): Promise<WorkspaceInvitationInfo[]> {
-  const qs = `?user_email=${encodeURIComponent(userEmail)}`;
-  const res = await fetch(`${API_BASE}/my-invitations${qs}`);
-  if (!res.ok) return [];
-  return res.json();
-}
-
-export async function fetchWorkspaceInvitations(
-  workspaceId: string,
-  userEmail?: string
-): Promise<WorkspaceInvitationInfo[]> {
-  const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-  const res = await fetch(
-    `${API_BASE}/workspaces/${encodeURIComponent(workspaceId)}/invitations${qs}`
-  );
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'ไม่สามารถดึงรายการคำเชิญได้');
-  }
-  return res.json();
-}
-
-export async function createWorkspaceInvitation(
-  workspaceId: string,
-  payload: {
-    invited_email: string;
-    role: 'OWNER' | 'ANALYST' | 'VIEWER';
-    expires_in_hours?: number;
-  },
-  userEmail?: string
-): Promise<WorkspaceInvitationInfo> {
-  const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-  const res = await fetch(
-    `${API_BASE}/workspaces/${encodeURIComponent(workspaceId)}/invitations${qs}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }
-  );
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'ไม่สามารถสร้างลิงก์คำเชิญได้');
-  }
-  return res.json();
-}
-
-export async function acceptWorkspaceInvitation(payload: {
-  token: string;
-  email?: string;
-  display_name?: string;
-
-}): Promise<{
-  status: string;
-  workspace_id: string;
-  workspace_code: string;
-  workspace_name: string;
-  role: 'OWNER' | 'ANALYST' | 'VIEWER';
-  user: SOCUserIdentity;
-}> {
-  const res = await fetch(`${API_BASE}/invitations/accept`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'ไม่สามารถตอบรับคำเชิญได้');
-  }
-  return res.json();
-}
-
-export async function revokeWorkspaceInvitation(
-  workspaceId: string,
-  invitationId: number,
-  userEmail?: string
-): Promise<{ status: string; invite_code: string }> {
-  const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-  const res = await fetch(
-    `${API_BASE}/workspaces/${encodeURIComponent(workspaceId)}/invitations/${invitationId}${qs}`,
-    { method: 'DELETE' }
-  );
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'ไม่สามารถยกเลิกคำเชิญได้');
-  }
-  return res.json();
-}
-
-export async function fetchImportHistory(
-  workspaceId: string,
-  userEmail?: string
-): Promise<ImportHistoryRecord[]> {
-  const qs = new URLSearchParams({ workspace_id: workspaceId });
-  if (userEmail) qs.set('user_email', userEmail);
-  const res = await fetch(`${API_BASE}/import-history?${qs.toString()}`);
-  if (!res.ok) throw new Error('Failed to load import history');
-  return res.json();
-}
-
 export async function fetchDashboardSummary(
   workspaceId?: string,
   userEmail?: string
 ): Promise<DashboardSummary> {
   try {
-    const qs = new URLSearchParams();
-    const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
-    if (scopedWs) qs.set('workspace_id', scopedWs);
-    if (userEmail) qs.set('user_email', userEmail);
-    const res = await apiFetch(
-      `${API_BASE}/dashboard/summary${qs.toString() ? `?${qs.toString()}` : ''}`
-    );
+    const query = buildScopedQuery(workspaceId, userEmail);
+    const res = await apiFetch(`${API_BASE}/dashboard/summary${query}`);
     if (!res.ok) throw new Error('Failed to load dashboard summary');
     return await res.json();
   } catch {
@@ -376,34 +186,7 @@ export async function fetchDashboardSummary(
   }
 }
 
-export async function clearTemporaryAlerts(
-  workspaceId?: string,
-  userEmail?: string
-): Promise<{
-  status: string;
-  deleted_count: number;
-  deleted_audit_logs?: number;
-  deleted_reviews?: number;
-  deleted_analyses?: number;
-  deleted_imports?: number;
-}> {
-  try {
-    const qs = new URLSearchParams();
-    const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
-    if (scopedWs) qs.set('workspace_id', scopedWs);
-    if (userEmail) qs.set('user_email', userEmail);
-    const queryStr = qs.toString() ? `?${qs.toString()}` : '';
-    const res = await apiFetch(`${API_BASE}/alerts/clear-temporary${queryStr}`, {
-      method: 'DELETE',
-    });
-    if (!res.ok) throw new Error('ไม่สามารถล้างข้อมูลชั่วคราวได้');
-    clearStoredSessionState(true);
-    return await res.json();
-  } catch {
-    clearStoredSessionState(true);
-    return localClearTemporary();
-  }
-}
+// --- Alerts, Analysis & Analyst Decisions ---
 
 export async function fetchAlerts(params?: {
   workspace_id?: string;
@@ -413,16 +196,12 @@ export async function fetchAlerts(params?: {
   search?: string;
 }): Promise<SecurityAlert[]> {
   try {
-    const qs = new URLSearchParams();
-    const scopedWs = getStoredSessionWorkspaceId() || params?.workspace_id;
-    if (scopedWs) qs.set('workspace_id', scopedWs);
-    if (params?.user_email) qs.set('user_email', params.user_email);
-    if (params?.severity && params.severity !== 'ALL') qs.set('severity', params.severity);
-    if (params?.status && params.status !== 'ALL') qs.set('status', params.status);
-    if (params?.search) qs.set('search', params.search);
-
-    const url = `${API_BASE}/alerts${qs.toString() ? `?${qs.toString()}` : ''}`;
-    const res = await apiFetch(url);
+    const query = buildScopedQuery(params?.workspace_id, params?.user_email, {
+      severity: params?.severity,
+      status: params?.status,
+      search: params?.search,
+    });
+    const res = await apiFetch(`${API_BASE}/alerts${query}`);
     if (!res.ok) throw new Error('Failed to fetch alerts');
     return await res.json();
   } catch {
@@ -467,56 +246,10 @@ export async function submitAnalystDecision(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || 'Failed to submit analyst decision');
-    }
+    if (!res.ok) await throwApiError(res, 'Failed to submit analyst decision');
     return await res.json();
   } catch {
     return localSubmitDecision(alertId, payload);
-  }
-}
-
-export async function uploadAlertEvidenceImage(
-  alertId: number,
-  payload: { title: string; image_data: string },
-  userEmail?: string
-): Promise<SecurityAlert> {
-  try {
-    const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-    const res = await fetch(`${API_BASE}/alerts/${alertId}/evidence-images${qs}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || 'ไม่สามารถอัปโหลดรูปภาพหลักฐานได้');
-    }
-    return await res.json();
-  } catch {
-    return localUploadEvidenceImage(alertId, payload, userEmail);
-  }
-}
-
-export async function deleteAlertEvidenceImage(
-  alertId: number,
-  imageId: string,
-  userEmail?: string
-): Promise<SecurityAlert> {
-  try {
-    const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-    const res = await fetch(
-      `${API_BASE}/alerts/${alertId}/evidence-images/${encodeURIComponent(imageId)}${qs}`,
-      { method: 'DELETE' }
-    );
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || 'ไม่สามารถลบรูปภาพหลักฐานได้');
-    }
-    return await res.json();
-  } catch {
-    return localDeleteEvidenceImage(alertId, imageId);
   }
 }
 
@@ -529,10 +262,7 @@ export async function reanalyzeAlert(
     const res = await apiFetch(`${API_BASE}/alerts/${alertId}/reanalyze${qs}`, {
       method: 'POST',
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || 'Failed to re-analyze alert');
-    }
+    if (!res.ok) await throwApiError(res, 'Failed to re-analyze alert');
     return await res.json();
   } catch {
     const list = loadLocalAlerts();
@@ -542,11 +272,32 @@ export async function reanalyzeAlert(
   }
 }
 
-export async function fetchIncidentReport(alertId: number): Promise<IncidentReportResponse> {
-  const res = await apiFetch(`${API_BASE}/alerts/${alertId}/report`);
-  if (!res.ok) throw new Error('Failed to generate incident report');
-  return res.json();
+export async function clearTemporaryAlerts(
+  workspaceId?: string,
+  userEmail?: string
+): Promise<{
+  status: string;
+  deleted_count: number;
+  deleted_audit_logs?: number;
+  deleted_reviews?: number;
+  deleted_analyses?: number;
+  deleted_imports?: number;
+}> {
+  try {
+    const query = buildScopedQuery(workspaceId, userEmail);
+    const res = await apiFetch(`${API_BASE}/alerts/clear-temporary${query}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) throw new Error('ไม่สามารถล้างข้อมูลชั่วคราวได้');
+    clearStoredSessionState(true);
+    return await res.json();
+  } catch {
+    clearStoredSessionState(true);
+    return localClearTemporary();
+  }
 }
+
+// --- Ingestion & Public Dataset Seeding ---
 
 export async function ingestJsonAlerts(
   payload: unknown,
@@ -559,32 +310,20 @@ export async function ingestJsonAlerts(
   alerts: SecurityAlert[];
 }> {
   try {
-    const qs = new URLSearchParams();
-    const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
-    if (scopedWs) qs.set('workspace_id', scopedWs);
-    if (filename) qs.set('filename', filename);
-    if (userEmail) qs.set('user_email', userEmail);
-
-    const res = await apiFetch(
-      `${API_BASE}/alerts/ingest/json${qs.toString() ? `?${qs.toString()}` : ''}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      }
-    );
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || 'Failed to ingest JSON alert');
-    }
-    try {
-      window.sessionStorage.removeItem(SESSION_CLEARED_KEY);
-    } catch {
-      // ignore
-    }
+    const query = buildScopedQuery(workspaceId, userEmail, { filename });
+    const res = await apiFetch(`${API_BASE}/alerts/ingest/json${query}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) await throwApiError(res, 'Failed to ingest JSON alert');
+    clearSessionClearedFlag();
     return await res.json();
   } catch (err) {
-    if (err instanceof Error && (err.message.includes('เกินขีดจำกัด') || err.message.includes('cannot be empty'))) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('เกินขีดจำกัด') || err.message.includes('cannot be empty'))
+    ) {
       throw err;
     }
     const items = Array.isArray(payload)
@@ -604,32 +343,21 @@ export async function ingestCsvAlerts(
   alerts: SecurityAlert[];
 }> {
   try {
-    const qs = new URLSearchParams();
-    const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
-    if (scopedWs) qs.set('workspace_id', scopedWs);
-    if (userEmail) qs.set('user_email', userEmail);
-
+    const query = buildScopedQuery(workspaceId, userEmail);
     const formData = new FormData();
     formData.append('file', file);
-    const res = await apiFetch(
-      `${API_BASE}/alerts/ingest/csv${qs.toString() ? `?${qs.toString()}` : ''}`,
-      {
-        method: 'POST',
-        body: formData,
-      }
-    );
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || 'Failed to ingest CSV file');
-    }
-    try {
-      window.sessionStorage.removeItem(SESSION_CLEARED_KEY);
-    } catch {
-      // ignore
-    }
+    const res = await apiFetch(`${API_BASE}/alerts/ingest/csv${query}`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!res.ok) await throwApiError(res, 'Failed to ingest CSV file');
+    clearSessionClearedFlag();
     return await res.json();
   } catch (err) {
-    if (err instanceof Error && (err.message.includes('เกินขีดจำกัด') || err.message.includes('รองรับเฉพาะไฟล์'))) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('เกินขีดจำกัด') || err.message.includes('รองรับเฉพาะไฟล์'))
+    ) {
       throw err;
     }
     const text = await file.text();
@@ -658,43 +386,25 @@ export async function seedDemoDatasets(
   alerts: SecurityAlert[];
 }> {
   try {
-    const qs = new URLSearchParams();
-    const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
-    if (scopedWs) qs.set('workspace_id', scopedWs);
-    if (userEmail) qs.set('user_email', userEmail);
-
-    const res = await apiFetch(
-      `${API_BASE}/alerts/seed-demo${qs.toString() ? `?${qs.toString()}` : ''}`,
-      { method: 'POST' }
-    );
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || 'Failed to seed demo datasets');
-    }
-    try {
-      window.sessionStorage.removeItem(SESSION_CLEARED_KEY);
-    } catch {
-      // ignore
-    }
+    const query = buildScopedQuery(workspaceId, userEmail);
+    const res = await apiFetch(`${API_BASE}/alerts/seed-demo${query}`, { method: 'POST' });
+    if (!res.ok) await throwApiError(res, 'Failed to seed demo datasets');
+    clearSessionClearedFlag();
     return await res.json();
   } catch {
     return localSeedDemo();
   }
 }
 
+// --- Session Audit Logs ---
+
 export async function fetchAuditLogs(
   workspaceId?: string,
   userEmail?: string
 ): Promise<AuditLog[]> {
   try {
-    const qs = new URLSearchParams();
-    const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
-    if (scopedWs) qs.set('workspace_id', scopedWs);
-    if (userEmail) qs.set('user_email', userEmail);
-
-    const res = await apiFetch(
-      `${API_BASE}/audit-logs${qs.toString() ? `?${qs.toString()}` : ''}`
-    );
+    const query = buildScopedQuery(workspaceId, userEmail);
+    const res = await apiFetch(`${API_BASE}/audit-logs${query}`);
     if (!res.ok) throw new Error('Failed to load audit logs');
     return await res.json();
   } catch {

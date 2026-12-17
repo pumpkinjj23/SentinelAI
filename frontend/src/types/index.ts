@@ -1,3 +1,5 @@
+export type PageId = 'dashboard' | 'workspace' | 'review' | 'reports';
+
 export type WorkspaceRole = 'OWNER' | 'ANALYST' | 'VIEWER' | 'NOT_MEMBER';
 
 export interface SOCUserIdentity {

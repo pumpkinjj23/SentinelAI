@@ -785,6 +785,46 @@ function buildAlertFromPayload(rawInput: Record<string, unknown>, idNum: number)
         ? 'ตรวจพบตัวบ่งชี้ภายใน/ปกติเท่านั้น (ไม่พบ IOC ที่เป็นอันตรายใน Threat Intel)'
         : 'No IOC indicators were provided in the source alert. External IOC validation was not performed.';
 
+  const descLower = description.toLowerCase();
+  const combinedLower = `${descLower} ${(commandLine || '').toLowerCase()} ${rawLog.toLowerCase()}`;
+  const ipFlow =
+    srcIp && dstIp
+      ? `จาก IP '${srcIp}' มายัง '${dstIp}'`
+      : srcIp
+        ? `จาก IP ต้นทาง '${srcIp}'`
+        : dstIp
+          ? `ไปยัง IP '${dstIp}'`
+          : '';
+  let plainThaiSummary = `ระบบ ${source} แจ้งเตือนเหตุการณ์บนเครื่อง '${hostname}' (บัญชี '${userLabel}'${ipFlow ? ` ${ipFlow}` : ''}): ${description}`;
+  if (incidentType.startsWith('System Configuration Change') || eventId === '7040' || ruleId === '61104') {
+    const svcName = String(winEventdata.param1 || winEventdata.serviceName || 'บริการของ Windows');
+    const prevStart = String(winEventdata.param2 || 'เดิม');
+    const newStart = String(winEventdata.param3 || 'ใหม่');
+    plainThaiSummary = `มีการเปลี่ยนแปลงรูปแบบการเริ่มต้นทำงานของบริการ '${svcName}' จาก '${prevStart}' เป็น '${newStart}' บนเครื่อง '${hostname}' ซึ่งอาจเกิดจากการอัปเดต Windows หรือการตั้งค่าของผู้ดูแลระบบ และยังไม่ยืนยันว่าเป็นการโจมตี`;
+  } else if (incidentType === 'Security Misconfiguration') {
+    const policyName = String(scaObj.policy || 'เกณฑ์ความปลอดภัยของระบบ');
+    const checkTitle = String(scaCheck.title || description);
+    plainThaiSummary = `พบการตั้งค่าความปลอดภัยบนเครื่อง '${hostname}' ไม่ผ่านตามมาตรฐาน '${policyName}' (${checkTitle}) ทำให้ระดับการป้องกันหรือการเก็บ Log ลดลง ควรปรับแก้ไขตามแนวทางแนะนำ`;
+  } else if (combinedLower.includes('/etc/shadow') || (descLower.includes('sudo') && !descLower.includes('shadow'))) {
+    plainThaiSummary = `พบบัญชี '${userLabel}' บนเครื่อง '${hostname}' เรียกใช้คำสั่ง sudo เพื่อเข้าถึงไฟล์รหัสผ่านระบบ (/etc/shadow) ซึ่งผิดปกติสำหรับบัญชีบริการและเสี่ยงต่อการยึดสิทธิ์ผู้ดูแลระบบ`;
+  } else if (combinedLower.includes('ransomware') || combinedLower.includes('delete shadows') || combinedLower.includes('vssadmin')) {
+    plainThaiSummary = `พบพฤติกรรมต้องสงสัยของแรนซัมแวร์บนเครื่อง '${hostname}' (บัญชี '${userLabel}') โดยมีการสั่งลบข้อมูลสำรองของระบบ (Shadow Copies) เพื่อขัดขวางการกู้คืนไฟล์`;
+  } else if (combinedLower.includes('lsass') || combinedLower.includes('credential dumping') || combinedLower.includes('mimikatz')) {
+    plainThaiSummary = `พบโปรแกรมเข้าถึงหน่วยความจำของระบบยืนยันตัวตน (lsass.exe) บนเครื่อง '${hostname}' ภายใต้บัญชี '${userLabel}' ซึ่งเสี่ยงต่อการขโมยรหัสผ่านหรือสิทธิ์เข้าใช้งานระบบ`;
+  } else if (combinedLower.includes('sql injection') || combinedLower.includes('union select')) {
+    plainThaiSummary = `พบการยิงคำสั่งเจาะระบบฐานข้อมูล (SQL Injection) ${ipFlow || 'จากภายนอก'} เข้ามายังเว็บเซิร์ฟเวอร์ '${hostname}' เพื่อพยายามดึงข้อมูลโดยไม่ได้รับอนุญาต`;
+  } else if (combinedLower.includes('brute force') || combinedLower.includes('failed password')) {
+    plainThaiSummary = `พบการพยายามเดารหัสผ่านเพื่อเข้าใช้งานเครื่อง '${hostname}' ผ่านบัญชี '${userLabel}' ซ้ำ ๆ อย่างต่อเนื่อง ${ipFlow} (แจ้งเตือนโดย ${source})`.replace(/\s{2,}/g, ' ');
+  } else if (combinedLower.includes('lateral movement') || combinedLower.includes('psexec')) {
+    plainThaiSummary = `พบความพยายามเชื่อมต่อเข้ามาควบคุมเครื่อง '${hostname}' ${ipFlow} ผ่านบริการรีโมต (เช่น PsExec/SMB) โดยใช้บัญชี '${userLabel}'`.replace(/\s{2,}/g, ' ');
+  } else if (combinedLower.includes('exfiltration') || combinedLower.includes('dns tunneling')) {
+    plainThaiSummary = `พบการรับส่งข้อมูลหรือสัญญาณเชื่อมต่อไปยัง '${domain || dstIp || 'ปลายทางภายนอก'}' อย่างผิดปกติจากเครื่อง '${hostname}' ซึ่งเสี่ยงต่อการรั่วไหลของข้อมูลองค์กร`;
+  } else if (combinedLower.includes('encodedcommand') || combinedLower.includes('-enc') || (combinedLower.includes('powershell') && combinedLower.includes('downloadstring'))) {
+    plainThaiSummary = `พบการรัน PowerShell แบบซ่อนหน้าต่างหรือเข้ารหัสคำสั่งบนเครื่อง '${hostname}' (บัญชี '${userLabel}') เพื่อดาวน์โหลดหรือสั่งทำงานสคริปต์จากภายนอกอย่างน่าสงสัย`;
+  } else if (combinedLower.includes('port scan') || combinedLower.includes('enumeration')) {
+    plainThaiSummary = `พบการสแกนพอร์ตและสำรวจบริการที่เปิดใช้งานบนเครื่อง '${hostname}' ${ipFlow} ซึ่งมักเป็นขั้นตอนเตรียมการก่อนโจมตี`.replace(/\s{2,}/g, ' ');
+  }
+
   const analysis: AlertAnalysis = {
     id: idNum,
     risk_score: finalScore,
@@ -794,7 +834,7 @@ function buildAlertFromPayload(rawInput: Record<string, unknown>, idNum: number)
     ioc_results: iocs,
     mitre_mapping: mitre,
     ai_provider: 'Built-in Deterministic Evidence AI Engine',
-    ai_summary: `ตรวจพบเหตุการณ์ '${incidentType}' บนเครื่องเป้าหมาย '${hostname}' (${contextSpan}) โดยระบบตรวจจับ ${source} แจ้งเตือนว่า: ${description}`,
+    ai_summary: plainThaiSummary,
     behavior_analysis: behaviorAnalysis,
     risk_justification: `จัดอยู่ในระดับความเสี่ยง ${severity} — SentinelAI Internal Risk Score: ${finalScore}/100 (คำนวณโดย SentinelAI Rule Engine ไม่ใช่คะแนนจาก Wazuh โดยตรง) เนื่องจาก: ${breakdown
       .map((b) => `${b.factor} (${b.points >= 0 ? `+${b.points}` : b.points} คะแนน)`)

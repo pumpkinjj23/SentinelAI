@@ -31,6 +31,10 @@ export function exportAlertsToCSV(alerts: SecurityAlert[], filenamePrefix = 'Sen
   const mediumCount = alerts.filter((a) => a.analysis?.severity === 'MEDIUM').length;
   const lowCount = alerts.filter((a) => (a.analysis?.severity || 'LOW') === 'LOW').length;
   const approvedCount = alerts.filter((a) => a.status === 'APPROVED').length;
+  const escalatedCount = alerts.filter((a) => a.status === 'ESCALATED').length;
+  const rejectedCount = alerts.filter(
+    (a) => a.status === 'REJECTED' || a.status === 'FALSE_POSITIVE'
+  ).length;
   const pendingCount = alerts.filter((a) => a.status === 'PENDING_REVIEW').length;
 
   const sevStyles: Record<string, { bg: string; color: string }> = {
@@ -57,9 +61,6 @@ export function exportAlertsToCSV(alerts: SecurityAlert[], filenamePrefix = 'Sen
       const stStyle = statusStyles[a.status] || { bg: '#f8fafc', color: '#334155' };
       const rowBg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
 
-      const filledBlocks = Math.round(riskScore / 10);
-      const riskBar = '█'.repeat(Math.max(0, Math.min(10, filledBlocks))) + '░'.repeat(Math.max(0, 10 - filledBlocks));
-
       const mitreHtml =
         (an?.mitre_mapping || []).length > 0
           ? (an?.mitre_mapping || [])
@@ -80,21 +81,21 @@ export function exportAlertsToCSV(alerts: SecurityAlert[], filenamePrefix = 'Sen
 
       return `
         <tr style="background:${rowBg};vertical-align:top;">
-          <td style="border:1px solid #cbd5e1;padding:8px;font-family:Consolas,monospace;font-weight:bold;color:#1e3a8a;text-align:center;white-space:nowrap;">${escapeHtml(a.alert_code)}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;background:${stStyle.bg};color:${stStyle.color};font-weight:bold;text-align:center;white-space:nowrap;">${escapeHtml(STATUS_THAI_LABEL[a.status] || a.status)}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;background:${sevStyle.bg};color:${sevStyle.color};font-weight:bold;text-align:center;white-space:nowrap;">${escapeHtml(severity)}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;background:${sevStyle.bg};color:${sevStyle.color};font-weight:bold;text-align:center;white-space:nowrap;">${riskScore} / 100<br/><span style="font-size:10px;letter-spacing:0.5px;">${riskBar}</span></td>
-          <td style="border:1px solid #cbd5e1;padding:8px;font-weight:bold;color:#0f172a;">${escapeHtml(an?.incident_type || a.description)}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;font-family:Consolas,monospace;color:#1e293b;">${escapeHtml(a.hostname || '-')}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;font-family:Consolas,monospace;color:#1e293b;mso-number-format:'\\@';">${escapeHtml(a.src_ip || '-')}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;font-family:Consolas,monospace;color:#1e293b;mso-number-format:'\\@';">${escapeHtml(a.dst_ip || '-')}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;font-family:Consolas,monospace;color:#1e293b;">${escapeHtml(a.username || '-')}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;color:#1e3a8a;font-size:11pt;">${mitreHtml}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;color:#1e293b;line-height:1.45;">${escapeHtml(an?.ai_summary || '-')}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;background:#f0fdf4;color:#064e3b;line-height:1.5;">${remediationHtml}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;font-weight:bold;color:#334155;">${escapeHtml(reviewedBy)}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;color:#334155;">${escapeHtml(reviewComment)}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;font-family:Consolas,monospace;color:#475569;white-space:nowrap;">${escapeHtml(formatThaiDateTimeWithSeconds(a.timestamp))}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;font-family:Consolas,monospace;font-weight:bold;color:#1e3a8a;text-align:center;white-space:nowrap;">${escapeHtml(a.alert_code)}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;background:${stStyle.bg};color:${stStyle.color};font-weight:bold;text-align:center;white-space:nowrap;">${escapeHtml(STATUS_THAI_LABEL[a.status] || a.status)}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;background:${sevStyle.bg};color:${sevStyle.color};font-weight:bold;text-align:center;white-space:nowrap;">${escapeHtml(severity)}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;background:${sevStyle.bg};color:${sevStyle.color};font-weight:bold;text-align:center;white-space:nowrap;">${riskScore} / 100</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;font-weight:bold;color:#0f172a;text-align:left;">${escapeHtml(an?.incident_type || a.description)}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;font-family:Consolas,monospace;color:#1e293b;text-align:left;">${escapeHtml(a.hostname || '-')}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;font-family:Consolas,monospace;color:#1e293b;text-align:center;white-space:nowrap;mso-number-format:'\\@';">${escapeHtml(a.src_ip || '-')}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;font-family:Consolas,monospace;color:#1e293b;text-align:center;white-space:nowrap;mso-number-format:'\\@';">${escapeHtml(a.dst_ip || '-')}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;font-family:Consolas,monospace;color:#1e293b;text-align:center;">${escapeHtml(a.username || '-')}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;color:#1e3a8a;font-size:10.5pt;text-align:left;">${mitreHtml}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;color:#1e293b;line-height:1.5;text-align:left;">${escapeHtml(an?.ai_summary || '-')}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;background:#f0fdf4;color:#064e3b;line-height:1.55;text-align:left;">${remediationHtml}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;font-weight:bold;color:#334155;text-align:center;">${escapeHtml(reviewedBy)}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;color:#334155;line-height:1.45;text-align:left;">${escapeHtml(reviewComment)}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;font-family:Consolas,monospace;color:#475569;text-align:center;white-space:nowrap;">${escapeHtml(formatThaiDateTimeWithSeconds(a.timestamp))}</td>
         </tr>`;
     })
     .join('');
@@ -115,8 +116,8 @@ export function exportAlertsToCSV(alerts: SecurityAlert[], filenamePrefix = 'Sen
             <x:DisplayGridlines/>
             <x:FreezePanes/>
             <x:FrozenNoSplit/>
-            <x:SplitHorizontal>6</x:SplitHorizontal>
-            <x:TopRowBottomPane>6</x:TopRowBottomPane>
+            <x:SplitHorizontal>5</x:SplitHorizontal>
+            <x:TopRowBottomPane>5</x:TopRowBottomPane>
           </x:WorksheetOptions>
         </x:ExcelWorksheet>
       </x:ExcelWorksheets>
@@ -130,49 +131,70 @@ export function exportAlertsToCSV(alerts: SecurityAlert[], filenamePrefix = 'Sen
   </style>
 </head>
 <body>
-  <table>
-    <!-- Executive Banner -->
+  <table style="border-collapse:collapse;table-layout:fixed;">
+    <colgroup>
+      <col width="120" style="width:120px;" />
+      <col width="185" style="width:185px;" />
+      <col width="115" style="width:115px;" />
+      <col width="130" style="width:130px;" />
+      <col width="220" style="width:220px;" />
+      <col width="165" style="width:165px;" />
+      <col width="135" style="width:135px;" />
+      <col width="135" style="width:135px;" />
+      <col width="120" style="width:120px;" />
+      <col width="210" style="width:210px;" />
+      <col width="330" style="width:330px;" />
+      <col width="370" style="width:370px;" />
+      <col width="150" style="width:150px;" />
+      <col width="250" style="width:250px;" />
+      <col width="185" style="width:185px;" />
+    </colgroup>
+    <!-- Row 1: Executive Banner -->
     <tr>
-      <td colspan="15" style="background:#1e3a8a;color:#ffffff;font-size:16pt;font-weight:bold;padding:14px 16px;border:1px solid #1e3a8a;">
-        🛡️ SentinelAI — AI-Assisted Security Alert Analysis &amp; Remediation Report
+      <td colspan="15" style="background:#1e3a8a;color:#ffffff;font-size:15pt;font-weight:bold;text-align:left;vertical-align:middle;padding:12px 16px;border:1px solid #1e3a8a;">
+        SentinelAI — AI-Assisted Security Alert Analysis &amp; Remediation Report
       </td>
     </tr>
+    <!-- Row 2: Subtitle -->
     <tr>
-      <td colspan="15" style="background:#eff6ff;color:#1e3a8a;font-size:10.5pt;font-weight:bold;padding:7px 16px;border:1px solid #bfdbfe;">
+      <td colspan="15" style="background:#eff6ff;color:#1e3a8a;font-size:10.5pt;font-weight:bold;text-align:left;vertical-align:middle;padding:8px 16px;border:1px solid #bfdbfe;">
         วันที่ออกรายงาน: ${escapeHtml(nowStr)} &nbsp;|&nbsp; จำนวนเหตุการณ์ทั้งหมด: ${totalCount} รายการ &nbsp;|&nbsp; มาตรฐานการประเมิน: Wazuh Rule Engine + MITRE ATT&amp;CK + Human-in-the-Loop
       </td>
     </tr>
 
-    <!-- Executive KPI Summary Strip -->
+    <!-- Row 3: Executive KPI Summary Strip -->
     <tr>
-      <td colspan="2" style="background:#f1f5f9;color:#0f172a;font-weight:bold;text-align:center;padding:8px;border:1px solid #cbd5e1;">ทั้งหมด (Total)<br/><span style="font-size:14pt;">${totalCount}</span></td>
-      <td colspan="2" style="background:#ffe4e6;color:#9f1239;font-weight:bold;text-align:center;padding:8px;border:1px solid #fda4af;">CRITICAL<br/><span style="font-size:14pt;">${criticalCount}</span></td>
-      <td colspan="2" style="background:#fef3c7;color:#92400e;font-weight:bold;text-align:center;padding:8px;border:1px solid #fcd34d;">HIGH<br/><span style="font-size:14pt;">${highCount}</span></td>
-      <td colspan="2" style="background:#dbeafe;color:#1e3a8a;font-weight:bold;text-align:center;padding:8px;border:1px solid #93c5fd;">MEDIUM<br/><span style="font-size:14pt;">${mediumCount}</span></td>
-      <td colspan="2" style="background:#d1fae5;color:#065f46;font-weight:bold;text-align:center;padding:8px;border:1px solid #6ee7b7;">LOW<br/><span style="font-size:14pt;">${lowCount}</span></td>
-      <td colspan="2" style="background:#dcfce7;color:#166534;font-weight:bold;text-align:center;padding:8px;border:1px solid #86efac;">อนุมัติแล้ว (Approved)<br/><span style="font-size:14pt;">${approvedCount}</span></td>
-      <td colspan="3" style="background:#fef9c3;color:#854d0e;font-weight:bold;text-align:center;padding:8px;border:1px solid #fde047;">รอตรวจสอบ (Pending)<br/><span style="font-size:14pt;">${pendingCount}</span></td>
+      <td colspan="2" style="background:#f1f5f9;color:#0f172a;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #cbd5e1;">ทั้งหมด (Total)<br/><span style="font-size:13pt;">${totalCount}</span></td>
+      <td colspan="1" style="background:#ffe4e6;color:#9f1239;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #fda4af;">CRITICAL<br/><span style="font-size:13pt;">${criticalCount}</span></td>
+      <td colspan="1" style="background:#fef3c7;color:#92400e;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #fcd34d;">HIGH<br/><span style="font-size:13pt;">${highCount}</span></td>
+      <td colspan="2" style="background:#dbeafe;color:#1e3a8a;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #93c5fd;">MEDIUM<br/><span style="font-size:13pt;">${mediumCount}</span></td>
+      <td colspan="2" style="background:#d1fae5;color:#065f46;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #6ee7b7;">LOW<br/><span style="font-size:13pt;">${lowCount}</span></td>
+      <td colspan="2" style="background:#dcfce7;color:#166534;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #86efac;">อนุมัติแล้ว (Approved)<br/><span style="font-size:13pt;">${approvedCount}</span></td>
+      <td colspan="2" style="background:#f3e8ff;color:#6b21a8;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #d8b4fe;">ส่งต่อ IR (Escalated)<br/><span style="font-size:13pt;">${escalatedCount}</span></td>
+      <td colspan="2" style="background:#fee2e2;color:#991b1b;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #fca5a5;">ปฏิเสธ (Rejected)<br/><span style="font-size:13pt;">${rejectedCount}</span></td>
+      <td colspan="1" style="background:#fef9c3;color:#854d0e;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #fde047;">รอตรวจ (Pending)<br/><span style="font-size:13pt;">${pendingCount}</span></td>
     </tr>
 
-    <tr><td colspan="15" style="height:8px;border:none;"></td></tr>
+    <!-- Row 4: Spacer -->
+    <tr><td colspan="15" style="height:8px;border:none;background:#ffffff;"></td></tr>
 
-    <!-- Table Column Headers -->
-    <tr style="background:#0f172a;color:#ffffff;font-weight:bold;text-align:center;">
-      <th style="border:1px solid #334155;padding:10px 8px;width:110px;">รหัสแจ้งเตือน<br/>(Alert ID)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:160px;">สถานะการอนุมัติ<br/>(Status)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:110px;">ระดับความรุนแรง<br/>(Severity)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:130px;">SentinelAI Internal<br/>Risk Score</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:220px;">ประเภทภัยคุกคาม<br/>(Incident Type)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:150px;">เครื่องเป้าหมาย<br/>(Hostname)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:125px;">Source IP</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:125px;">Destination IP</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:130px;">บัญชีผู้ใช้<br/>(Username)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:210px;">MITRE ATT&amp;CK</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:300px;">สรุปเหตุการณ์จาก AI<br/>(AI Summary)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:340px;">ขั้นตอนการตรวจสอบ / วิธีแก้ไข<br/>(Recommended / Approved Actions)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:150px;">ผู้ตรวจสอบล่าสุด<br/>(Reviewed By)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:220px;">ความคิดเห็นการอนุมัติ<br/>(Approval Comment)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:165px;">วันเวลาที่เกิดเหตุ<br/>(Timestamp)</th>
+    <!-- Row 5: Table Column Headers -->
+    <tr style="background:#0f172a;color:#ffffff;font-weight:bold;text-align:center;vertical-align:middle;">
+      <th style="border:1px solid #334155;padding:10px 8px;">รหัสแจ้งเตือน<br/>(Alert ID)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">สถานะการตรวจสอบ<br/>(Status)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">ระดับความรุนแรง<br/>(Severity)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">คะแนนความเสี่ยง<br/>(Risk Score)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">ประเภทภัยคุกคาม<br/>(Incident Type)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">เครื่องเป้าหมาย<br/>(Hostname)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">ต้นทาง<br/>(Source IP)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">ปลายทาง<br/>(Destination IP)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">บัญชีผู้ใช้<br/>(Username)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">กรอบอ้างอิง<br/>(MITRE ATT&amp;CK)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">สรุปเหตุการณ์จาก AI<br/>(AI Summary)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">ขั้นตอนการตรวจสอบ / วิธีแก้ไข<br/>(Remediation Actions)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">ผู้ตรวจสอบล่าสุด<br/>(Reviewed By)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">ความคิดเห็นผู้ตรวจสอบ<br/>(Review Comment)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">วันเวลาที่เกิดเหตุ<br/>(Timestamp)</th>
     </tr>
 
     <!-- Data Rows -->
@@ -263,7 +285,7 @@ export function exportPrintableRemediationReport(
         )
         .join('');
 
-      const isLiveLlm = /^(openai|gemini|ollama):/i.test(an.ai_provider || '');
+      const isLiveLlm = /^(openai|gemini|ollama|qwen):/i.test(an.ai_provider || '');
       const aiModeBadgeText = isLiveLlm
         ? `Live LLM: ${an.ai_provider}`
         : `Deterministic Fallback (Non-LLM: ${an.ai_provider || 'mock-evidence-engine'})`;

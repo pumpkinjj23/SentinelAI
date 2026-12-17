@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     # Database: Defaults to local SQLite for immediate execution; supports PostgreSQL
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./sentinelai.db")
 
-    # AI Engine Settings: "mock" | "openai" | "gemini" | "ollama"
+    # AI Engine Settings: "mock" | "openai" | "gemini" | "ollama" | "qwen"
     AI_PROVIDER: str = os.getenv("AI_PROVIDER", "mock")
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
     OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
     OLLAMA_BASE_URL: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "llama3.1")
+    QWEN_API_KEY: str = os.getenv("QWEN_API_KEY", "")
+    QWEN_BASE_URL: str = os.getenv("QWEN_BASE_URL", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1")
+    QWEN_MODEL: str = os.getenv("QWEN_MODEL", "qwen3.6-plus")
 
     # Threat Intelligence Settings: "mock" | "live"
     IOC_MODE: str = os.getenv("IOC_MODE", "mock")

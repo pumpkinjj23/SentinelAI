@@ -10,7 +10,7 @@ import {
   Wrench,
   Database,
   Crosshair,
-  Trash2,
+  Lock,
 } from 'lucide-react';
 import { DashboardSummary, SecurityAlert } from '../types';
 import { SeverityBadge, StatusBadge } from '../components/SeverityBadge';
@@ -23,29 +23,19 @@ import { formatThaiDateTime } from '../utils/formatDateTime';
 interface ReportsPageProps {
   summary: DashboardSummary | null;
   alerts: SecurityAlert[];
-  onFinishAndClearTemp?: () => void;
   onSelectAlert: (alert: SecurityAlert) => void;
 }
 
 export const ReportsPage: React.FC<ReportsPageProps> = ({
   summary,
   alerts,
-  onFinishAndClearTemp,
   onSelectAlert,
 }) => {
   const [filterMode, setFilterMode] = useState<'approved_only' | 'all'>('approved_only');
   const [reportCategory, setReportCategory] = useState<'ALL' | 'HIGH_RISK' | 'APPROVED'>('ALL');
   const [exportHistory, setExportHistory] = useState<
     { id: string; timestamp: string; format: 'PDF' | 'CSV'; title: string; count: number }[]
-  >([
-    {
-      id: 'EXP-0001',
-      timestamp: formatThaiDateTime(new Date()),
-      format: 'PDF',
-      title: 'รายงานสรุปเหตุการณ์และวิธีแก้ไขเบื้องต้น',
-      count: alerts.length,
-    },
-  ]);
+  >([]);
 
   if (!summary) return null;
 
@@ -56,7 +46,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
         return sev === 'CRITICAL' || sev === 'HIGH';
       }
       if (reportCategory === 'APPROVED') {
-        return a.status === 'APPROVED' || a.status === 'ESCALATED';
+        return a.status !== 'PENDING_REVIEW';
       }
       return true;
     });
@@ -84,13 +74,11 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
     ]);
   };
 
-  const approvedAlerts = filteredByTimeAlerts.filter(
-    (a) => a.status === 'APPROVED' || a.status === 'ESCALATED'
-  );
+  const isAlertReviewed = (a: SecurityAlert) => a.status !== 'PENDING_REVIEW';
+
+  const reviewedAlerts = filteredByTimeAlerts.filter(isAlertReviewed);
   const displayedRemediationAlerts =
-    filterMode === 'approved_only' && approvedAlerts.length > 0
-      ? approvedAlerts
-      : filteredByTimeAlerts;
+    filterMode === 'approved_only' ? reviewedAlerts : filteredByTimeAlerts;
 
   return (
     <div className="space-y-6 pt-1">
@@ -120,67 +108,66 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             >
               <option value="ALL">ประเภทข้อมูล: เหตุการณ์ทั้งหมด ({alerts.length})</option>
               <option value="HIGH_RISK">ประเภทข้อมูล: เฉพาะความเสี่ยงสูง (Critical / High)</option>
-              <option value="APPROVED">ประเภทข้อมูล: เฉพาะที่ยืนยันผลแล้ว (Approved)</option>
+              <option value="APPROVED">ประเภทข้อมูล: เฉพาะที่ตรวจสอบ/ดำเนินการแล้ว (Reviewed)</option>
             </select>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
             <button
+              type="button"
+              disabled={reviewedAlerts.length === 0}
+              title={
+                reviewedAlerts.length === 0
+                  ? 'ยังไม่มีรายการที่ตรวจสอบ/ดำเนินการ — ต้องตัดสินใจในหน้า Analyst Review ก่อนส่งออกรายงาน'
+                  : 'ส่งออกรายงานเฉพาะเหตุการณ์ที่ตรวจสอบ/ดำเนินการแล้วเป็น PDF'
+              }
               onClick={() => {
-                const hasApproved = approvedAlerts.length > 0;
-                const targetList = hasApproved ? approvedAlerts : filteredByTimeAlerts;
-                const title = hasApproved
-                  ? `รายงานเหตุการณ์ที่อนุมัติแล้วพร้อมวิธีแก้ไข (${approvedAlerts.length} รายการ)`
-                  : `รายงานสรุปการวิเคราะห์และแนวทางตรวจสอบแก้ไข (${filteredByTimeAlerts.length} รายการ)`;
-                recordExport('PDF', title, targetList.length);
-                exportPrintableRemediationReport(targetList, title, summary);
+                if (reviewedAlerts.length === 0) return;
+                const title = `รายงานเหตุการณ์ที่ตรวจสอบและดำเนินการแล้ว (${reviewedAlerts.length} รายการ)`;
+                recordExport('PDF', title, reviewedAlerts.length);
+                exportPrintableRemediationReport(reviewedAlerts, title, summary);
               }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap"
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-extrabold shadow-sm transition whitespace-nowrap ${
+                reviewedAlerts.length > 0
+                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
+                  : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-300 dark:border-slate-700 cursor-not-allowed'
+              }`}
             >
-              <Printer className="w-4 h-4 shrink-0" />
-              {approvedAlerts.length > 0
-                ? 'ส่งออก Report ที่อนุมัติพร้อมวิธีแก้ไข (PDF)'
-                : 'ส่งออก Report พร้อมแนวทางตรวจสอบ (PDF)'}
+              {reviewedAlerts.length > 0 ? (
+                <Printer className="w-4 h-4 shrink-0" />
+              ) : (
+                <Lock className="w-4 h-4 shrink-0" />
+              )}
+              ส่งออก Report ที่ตรวจสอบแล้ว ({reviewedAlerts.length}) (PDF)
             </button>
 
             <button
+              type="button"
+              disabled={reviewedAlerts.length === 0}
+              title={
+                reviewedAlerts.length === 0
+                  ? 'ยังไม่มีรายการที่ตรวจสอบ/ดำเนินการ — ต้องตัดสินใจในหน้า Analyst Review ก่อนส่งออกรายงาน'
+                  : 'ส่งออกรายการที่ตรวจสอบ/ดำเนินการแล้วเป็นไฟล์ Excel (.xls)'
+              }
               onClick={() => {
-                const hasApproved = approvedAlerts.length > 0;
-                const targetList = hasApproved ? approvedAlerts : filteredByTimeAlerts;
-                const exportPrefix = hasApproved
-                  ? 'SentinelAI-Approved-Remediation-Report'
-                  : 'SentinelAI-Recommended-Remediation-Report';
-                recordExport('CSV', `${exportPrefix}.xls`, targetList.length);
-                exportAlertsToCSV(targetList, exportPrefix);
+                if (reviewedAlerts.length === 0) return;
+                const exportPrefix = 'SentinelAI-Reviewed-Remediation-Report';
+                recordExport('CSV', `${exportPrefix}.xls`, reviewedAlerts.length);
+                exportAlertsToCSV(reviewedAlerts, exportPrefix);
               }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap"
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-extrabold shadow-sm transition whitespace-nowrap ${
+                reviewedAlerts.length > 0
+                  ? 'bg-sky-600 hover:bg-sky-500 text-white cursor-pointer'
+                  : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-300 dark:border-slate-700 cursor-not-allowed'
+              }`}
             >
-              <Download className="w-4 h-4 shrink-0" />
-              Export Excel ตารางสีพร้อมแนวทางแก้ไข (.xls)
+              {reviewedAlerts.length > 0 ? (
+                <Download className="w-4 h-4 shrink-0" />
+              ) : (
+                <Lock className="w-4 h-4 shrink-0" />
+              )}
+              Export Excel ที่ตรวจสอบแล้ว ({reviewedAlerts.length}) (.xls)
             </button>
-
-            <button
-              onClick={() => {
-                const title = `รายงานสรุปเหตุการณ์ภัยคุกคามทั้งหมด (${filteredByTimeAlerts.length} รายการ)`;
-                recordExport('PDF', title, filteredByTimeAlerts.length);
-                exportPrintableRemediationReport(filteredByTimeAlerts, title, summary);
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-bold border border-slate-600 transition cursor-pointer whitespace-nowrap"
-            >
-              <Printer className="w-4 h-4 shrink-0" />
-              Export รายงานรวมทั้งหมด (PDF)
-            </button>
-
-            {onFinishAndClearTemp && (
-              <button
-                type="button"
-                onClick={onFinishAndClearTemp}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap"
-              >
-                <Trash2 className="w-4 h-4 shrink-0" />
-                สิ้นสุด Session และลบข้อมูลชั่วคราว (End Session)
-              </button>
-            )}
           </div>
         </div>
       </div>
@@ -194,13 +181,13 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <h3 className="text-lg font-extrabold text-slate-900 dark:text-white leading-snug">
-                {approvedAlerts.length > 0 && filterMode === 'approved_only'
-                  ? 'รายการที่อนุมัติแล้ว พร้อมแนวทางแก้ไข (Approved Remediation Reports)'
+                {reviewedAlerts.length > 0 && filterMode === 'approved_only'
+                  ? 'รายการที่ตรวจสอบและดำเนินการแล้ว (Reviewed Incident Reports)'
                   : 'รายการรายงานเหตุการณ์และแนวทางตรวจสอบแก้ไข (Investigation & Remediation Reports)'}
               </h3>
             </div>
             <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-              แสดงรายการเหตุการณ์ที่ผ่านการอนุมัติ พร้อมขั้นตอนวิธีแก้ไข (Remediation Steps) และปุ่มส่งออกเป็นไฟล์ Report แยกรายเหตุการณ์ได้ทันที
+              แสดงรายการเหตุการณ์ที่ Analyst ตรวจสอบ/ตัดสินใจแล้ว (Approved, Rejected หรือ Escalated) พร้อมปุ่มส่งออกเป็นไฟล์ Report แยกรายเหตุการณ์ได้ทันที
             </p>
           </div>
 
@@ -213,7 +200,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
               }`}
             >
-              เฉพาะที่อนุมัติแล้ว ({approvedAlerts.length})
+              เฉพาะที่ตรวจสอบ/ดำเนินการแล้ว ({reviewedAlerts.length})
             </button>
             <button
               onClick={() => setFilterMode('all')}
@@ -228,9 +215,12 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
           </div>
         </div>
 
-        {filterMode === 'approved_only' && approvedAlerts.length === 0 && (
-          <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-400/30 text-sm font-medium text-amber-900 dark:text-amber-200">
-            ยังไม่มีรายการที่กด Approve ในหน้า Analyst Review ระบบจึงแสดงรายการทั้งหมดพร้อมวิธีแก้ไขด้านล่างเพื่อให้คุณสามารถทดลองส่งออก Report ได้ทันที
+        {filterMode === 'approved_only' && reviewedAlerts.length === 0 && (
+          <div className="p-5 rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-400/30 text-sm font-semibold text-amber-900 dark:text-amber-200 flex items-center gap-2.5">
+            <Lock className="w-5 h-5 shrink-0 text-amber-700 dark:text-amber-300" />
+            <span>
+              ยังไม่มีรายการที่ตรวจสอบหรือดำเนินการ — กรุณาตัดสินใจเหตุการณ์ในหน้า Analyst Review (อนุมัติ, ปฏิเสธ หรือ Escalate) ก่อนจึงจะสามารถส่งออก Report ได้
+            </span>
           </div>
         )}
 
@@ -238,6 +228,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
           {displayedRemediationAlerts.map((a) => {
             const an = a.analysis;
             if (!an) return null;
+            const isReviewed = isAlertReviewed(a);
             const latestAudit = a.audit_logs && a.audit_logs.length > 0 ? a.audit_logs[0] : null;
 
             return (
@@ -261,27 +252,42 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                     </span>
                   </div>
 
-                  {/* Per-Alert Export Report Buttons */}
+                  {/* Per-Alert Export Report Buttons (เฉพาะรายการที่ตรวจสอบ/ดำเนินการแล้วเท่านั้น) */}
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button
-                      onClick={() =>
-                        exportPrintableRemediationReport(
-                          [a],
-                          `รายงานการอนุมัติและวิธีแก้ไขเหตุการณ์ (${a.alert_code} — ${an.incident_type})`
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs transition cursor-pointer whitespace-nowrap"
-                    >
-                      <Printer className="w-3.5 h-3.5 shrink-0" />
-                      Download PDF
-                    </button>
-                    <button
-                      onClick={() => exportAlertsToCSV([a], `SentinelAI-Report-${a.alert_code}`)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold border border-slate-300 dark:border-slate-600 transition cursor-pointer whitespace-nowrap"
-                    >
-                      <Download className="w-3.5 h-3.5 shrink-0" />
-                      CSV
-                    </button>
+                    {isReviewed ? (
+                      <>
+                        <button
+                          onClick={() => {
+                            const title = `รายงานผลการตรวจสอบและวิธีแก้ไขเหตุการณ์ (${a.alert_code} — ${an.incident_type})`;
+                            recordExport('PDF', title, 1);
+                            exportPrintableRemediationReport([a], title, summary);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs transition cursor-pointer whitespace-nowrap"
+                        >
+                          <Printer className="w-3.5 h-3.5 shrink-0" />
+                          Download PDF
+                        </button>
+                        <button
+                          onClick={() => {
+                            const prefix = `SentinelAI-Report-${a.alert_code}`;
+                            recordExport('CSV', `${prefix}.csv`, 1);
+                            exportAlertsToCSV([a], prefix);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold border border-slate-300 dark:border-slate-600 transition cursor-pointer whitespace-nowrap"
+                        >
+                          <Download className="w-3.5 h-3.5 shrink-0" />
+                          CSV
+                        </button>
+                      </>
+                    ) : (
+                      <span
+                        title="ต้องตรวจสอบและตัดสินใจเหตุการณ์นี้ในหน้า Analyst Review ก่อนจึงจะส่งออก Report ได้"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700 text-xs font-bold whitespace-nowrap select-none"
+                      >
+                        <Lock className="w-3.5 h-3.5 shrink-0" />
+                        ยังไม่ตรวจสอบ — ส่งออก Report ไม่ได้
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -309,7 +315,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                       </div>
                     ) : (
                       <div className="p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300">
-                        สถานะ: รอการอนุมัติจาก Analyst (สามารถส่งออกแนวทางแก้ไขเบื้องต้นได้ทันที)
+                        สถานะ: ยังไม่ผ่านการตรวจสอบ/ตัดสินใจจาก Analyst (ยังไม่สามารถส่งออก Report ได้)
                       </div>
                     )}
                   </div>

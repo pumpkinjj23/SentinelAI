@@ -21414,88 +21414,16 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.App = App;
 const react_1 = __importStar(require("react"));
 const lucide_react_1 = require("lucide-react");
+const simulatedAttacks_1 = require("./constants/simulatedAttacks");
 const api_1 = require("./services/api");
 const Header_1 = require("./partials/Header");
-const ChartsSection_1 = require("./dashboard/ChartsSection");
-const SeverityBadge_1 = require("./components/SeverityBadge");
 const MagnificationDock_1 = require("./components/MagnificationDock");
+const DashboardPage_1 = require("./pages/DashboardPage");
 const SecurityAlertsPage_1 = require("./pages/SecurityAlertsPage");
 const AlertDetailPage_1 = require("./pages/AlertDetailPage");
-const IngestPage_1 = require("./pages/IngestPage");
 const AnalystReviewPage_1 = require("./pages/AnalystReviewPage");
 const AuditTrailPage_1 = require("./pages/AuditTrailPage");
 const ReportsPage_1 = require("./pages/ReportsPage");
-const SIMULATED_ATTACKS = [
-    {
-        icon: 'flame',
-        label: 'จำลอง Ransomware (LockBit)',
-        payload: {
-            id: `sim-ransom-${Date.now()}`,
-            timestamp: new Date().toISOString(),
-            agent: { id: '012', name: 'erp-finance-db-01', ip: '10.20.9.10' },
-            rule: {
-                id: '87999',
-                level: 15,
-                description: 'Ransomware activity: Volume Shadow Copy deletion via vssadmin.exe and mass file encryption (.lockbit) on ERP server.',
-                mitre: { id: ['T1486', 'T1490'] },
-            },
-            data: {
-                srcip: '10.20.4.109',
-                dstip: '10.20.9.10',
-                srcuser: 'CORP\\admin_erp',
-                process: 'vssadmin.exe',
-                command_line: 'vssadmin.exe delete shadows /all /quiet && lockbit_crypt.exe -path D:\\ERP_DATA',
-                file_hash: '275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f',
-            },
-            full_log: 'Sysmon Event ID 1: vssadmin.exe delete shadows /all /quiet executed by CORP\\admin_erp on erp-finance-db-01',
-        },
-    },
-    {
-        icon: 'zap',
-        label: 'จำลอง Mimikatz LSASS Dump',
-        payload: {
-            id: `sim-lsass-${Date.now()}`,
-            timestamp: new Date().toISOString(),
-            agent: { id: '015', name: 'ad-domain-ctrl-01', ip: '10.20.1.2' },
-            rule: {
-                id: '92088',
-                level: 15,
-                description: 'Critical LSASS process memory dump detected (Mimikatz sekurlsa::logonpasswords signature) on Domain Controller.',
-                mitre: { id: ['T1003.001'] },
-            },
-            data: {
-                srcip: '10.20.1.2',
-                srcuser: 'CORP\\svc_deploy',
-                process: 'procdump64.exe',
-                command_line: 'procdump64.exe -accepteula -ma lsass.exe C:\\Temp\\lsass.dmp',
-                file_hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-            },
-            full_log: 'Sysmon Event ID 10: Process procdump64.exe accessed lsass.exe (GrantedAccess 0x1FFFFF) on ad-domain-ctrl-01',
-        },
-    },
-    {
-        icon: 'globe',
-        label: 'จำลอง SQL Injection Breach',
-        payload: {
-            id: `sim-sqli-${Date.now()}`,
-            timestamp: new Date().toISOString(),
-            agent: { id: '018', name: 'api-gateway-prod-02', ip: '10.20.2.88' },
-            rule: {
-                id: '31199',
-                level: 13,
-                description: 'SQL Injection UNION SELECT attack extracting customer credentials from /api/v2/auth/verify.',
-                mitre: { id: ['T1190'] },
-            },
-            data: {
-                srcip: '45.155.205.233',
-                dstip: '10.20.2.88',
-                srcuser: 'anonymous',
-                command_line: "GET /api/v2/auth/verify?token=1' UNION SELECT email,password_hash,api_key FROM accounts-- HTTP/1.1",
-            },
-            full_log: 'WAF Alert: 45.155.205.233 sent UNION SELECT SQLi payload to api-gateway-prod-02 (HTTP 200)',
-        },
-    },
-];
 function App() {
     const [darkMode, setDarkMode] = (0, react_1.useState)(false);
     const [activePage, setActivePage] = (0, react_1.useState)('dashboard');
@@ -21510,7 +21438,7 @@ function App() {
     const [alerts, setAlerts] = (0, react_1.useState)([]);
     const [auditLogs, setAuditLogs] = (0, react_1.useState)([]);
     const [selectedAlert, setSelectedAlert] = (0, react_1.useState)(null);
-    const [latestNotification, setLatestNotification] = (0, react_1.useState)('พร้อมใช้งาน — อัปโหลดไฟล์ JSON/CSV หรือคลิกเลือก Alert เพื่อดูผลวิเคราะห์ AI และสร้างรายงาน');
+    const [latestNotification, setLatestNotification] = (0, react_1.useState)(null);
     const [severityFilter, setSeverityFilter] = (0, react_1.useState)('ALL');
     const [statusFilter, setStatusFilter] = (0, react_1.useState)('ALL');
     const [searchQuery, setSearchQuery] = (0, react_1.useState)('');
@@ -21531,7 +21459,6 @@ function App() {
     }, [darkMode]);
     const loadData = (0, react_1.useCallback)(async () => {
         try {
-            // Ensure this browser tab has an isolated cryptographic Temporary Session Token
             const sessionInfo = await (0, api_1.ensureBackendSession)();
             const wsList = await (0, api_1.fetchWorkspaces)(currentUser.email);
             setWorkspaces(wsList);
@@ -21577,7 +21504,7 @@ function App() {
     (0, react_1.useEffect)(() => {
         loadData();
     }, [loadData]);
-    // Quick numeric keyboard shortcuts (1-4) to jump between SOC views when not typing
+    // Quick numeric keyboard shortcuts (1-4) to switch SOC views when not typing
     (0, react_1.useEffect)(() => {
         const onKeyDown = (e) => {
             if (e.metaKey || e.ctrlKey || e.altKey)
@@ -21609,7 +21536,7 @@ function App() {
     const handleSimulateAttack = async (presetIdx) => {
         try {
             setSimulating(true);
-            const preset = SIMULATED_ATTACKS[presetIdx];
+            const preset = simulatedAttacks_1.SIMULATED_ATTACKS[presetIdx];
             const uniquePayload = {
                 ...preset.payload,
                 id: `sim-${Date.now()}`,
@@ -21637,7 +21564,6 @@ function App() {
     };
     const handleEndSession = async () => {
         try {
-            // Wipe ONLY this session's isolated data across the 5 temporary tables (never touch other sessions)
             const res = await (0, api_1.clearTemporaryAlerts)(activeWorkspace?.id, currentUser.email);
             try {
                 localStorage.removeItem('sentinelai_saved_reports');
@@ -21656,200 +21582,60 @@ function App() {
             console.error('End session error:', err);
         }
     };
-    const sevCount = (name) => summary?.severity_distribution.find((s) => s.name === name)?.value ?? 0;
-    const pendingAlertsList = alerts.filter((a) => a.status === 'PENDING_REVIEW');
+    const dockItems = [
+        {
+            icon: react_1.default.createElement(lucide_react_1.LayoutDashboard, { className: "w-5 h-5" }),
+            label: 'Dashboard & Upload (1)',
+            active: activePage === 'dashboard',
+            onClick: () => setActivePage('dashboard'),
+        },
+        {
+            icon: react_1.default.createElement(lucide_react_1.ShieldAlert, { className: "w-5 h-5" }),
+            label: 'Analysis Workspace (2)',
+            active: activePage === 'workspace',
+            badge: summary?.total_alerts ?? alerts.length,
+            onClick: () => setActivePage('workspace'),
+        },
+        {
+            icon: react_1.default.createElement(lucide_react_1.UserCheck, { className: "w-5 h-5" }),
+            label: 'Analyst Review & Audit (3)',
+            active: activePage === 'review',
+            badge: summary?.pending_review_count ?? 0,
+            onClick: () => setActivePage('review'),
+        },
+        {
+            icon: react_1.default.createElement(lucide_react_1.FileBarChart2, { className: "w-5 h-5" }),
+            label: 'Reports & Export (4)',
+            active: activePage === 'reports',
+            onClick: () => setActivePage('reports'),
+        },
+        {
+            icon: react_1.default.createElement(lucide_react_1.Trash2, { className: "w-5 h-5" }),
+            label: 'End Session (ล้างข้อมูลชั่วคราว)',
+            className: '!text-rose-600 dark:!text-rose-400 hover:!bg-rose-50 dark:hover:!bg-rose-950/60 !border-rose-300 dark:!border-rose-500/40',
+            onClick: () => handleEndSession(),
+        },
+    ];
     return (react_1.default.createElement("div", { className: `min-h-[100dvh] lg:h-[100dvh] w-full overflow-x-clip lg:overflow-hidden p-1.5 sm:p-3 lg:p-4 flex flex-col ${darkMode ? 'theme-bg-dark' : 'theme-bg-light'} text-slate-900 dark:text-slate-100` },
         react_1.default.createElement("div", { className: "sylva-shell flex-1 rounded-[20px] sm:rounded-[24px] p-2.5 sm:p-3.5 lg:p-4 flex overflow-visible lg:overflow-hidden relative" },
             react_1.default.createElement("div", { className: "flex-1 flex flex-col overflow-visible lg:overflow-hidden min-w-0" },
-                react_1.default.createElement(Header_1.Header, { darkMode: darkMode, setDarkMode: setDarkMode, alerts: alerts, onSelectAlert: (a) => handleInspectAlert(a), onQuickSearch: (q) => {
+                react_1.default.createElement(Header_1.Header, { darkMode: darkMode, setDarkMode: setDarkMode, alerts: alerts, onSelectAlert: handleInspectAlert, onQuickSearch: (q) => {
                         setSearchQuery(q);
                         setActivePage('workspace');
-                    }, latestNotification: latestNotification, onDismissNotification: () => setLatestNotification(null), onEndSession: handleEndSession }),
+                    }, latestNotification: latestNotification, onEndSession: handleEndSession }),
                 react_1.default.createElement("main", { className: "flex-1 overflow-visible lg:overflow-y-auto lg:overflow-x-hidden pr-0 sm:pr-1 pb-24 lg:pb-24 space-y-4 sm:space-y-5" },
-                    activePage === 'dashboard' && (react_1.default.createElement("div", { className: "space-y-5 pt-1" },
-                        react_1.default.createElement("div", { className: "sylva-glass-card rounded-[26px] p-6 space-y-5" },
-                            react_1.default.createElement("div", { className: "space-y-4" },
-                                react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" },
-                                    react_1.default.createElement("div", { className: "min-w-0" },
-                                        react_1.default.createElement("span", { className: "text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block" }, "Dashboard & Upload \u2014 \u0E20\u0E32\u0E1E\u0E23\u0E27\u0E21\u0E41\u0E25\u0E30\u0E19\u0E33\u0E40\u0E02\u0E49\u0E32\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 (Simple Analysis Workspace)"),
-                                        react_1.default.createElement("h1", { className: "text-2xl font-extrabold text-slate-900 dark:text-white mt-0.5 leading-snug" },
-                                            "Sentinel",
-                                            react_1.default.createElement("span", { className: "text-emerald-600 dark:text-emerald-400" }, "AI"),
-                                            " \u2014 Simple Analysis Workspace"),
-                                        react_1.default.createElement("p", { className: "text-sm font-medium text-slate-600 dark:text-slate-300 mt-1" }, "\u0E19\u0E33\u0E40\u0E02\u0E49\u0E32\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C (Upload Alert) \u2192 \u0E40\u0E25\u0E37\u0E2D\u0E01\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C (Select Alert) \u2192 \u0E40\u0E23\u0E34\u0E48\u0E21\u0E27\u0E34\u0E40\u0E04\u0E23\u0E32\u0E30\u0E2B\u0E4C (Analyze) \u2192 \u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E1C\u0E25 (Review) \u2192 \u0E14\u0E32\u0E27\u0E19\u0E4C\u0E42\u0E2B\u0E25\u0E14\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19 (Export Report) \u2192 \u0E08\u0E1A\u0E01\u0E32\u0E23\u0E17\u0E33\u0E07\u0E32\u0E19 (End Session \u0E40\u0E1A\u0E37\u0E49\u0E2D\u0E07\u0E2B\u0E25\u0E31\u0E07\u0E2D\u0E31\u0E15\u0E42\u0E19\u0E21\u0E31\u0E15\u0E34)")),
-                                    react_1.default.createElement("button", { type: "button", onClick: () => setActivePage('workspace'), className: "px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold shadow-lg shadow-emerald-600/25 transition cursor-pointer inline-flex items-center gap-2 shrink-0" },
-                                        react_1.default.createElement("span", null,
-                                            "\u0E44\u0E1B\u0E17\u0E35\u0E48 Analysis Workspace (",
-                                            alerts.length,
-                                            " Alerts)"),
-                                        react_1.default.createElement(lucide_react_1.ArrowRight, { className: "w-4 h-4" }))),
-                                react_1.default.createElement("div", { className: "p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3" },
-                                    react_1.default.createElement("div", { className: "text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 whitespace-nowrap" },
-                                        react_1.default.createElement(lucide_react_1.Sparkles, { className: "w-3.5 h-3.5 shrink-0" }),
-                                        " \u0E08\u0E33\u0E25\u0E2D\u0E07\u0E01\u0E32\u0E23\u0E42\u0E08\u0E21\u0E15\u0E35\u0E2A\u0E14\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E17\u0E14\u0E2A\u0E2D\u0E1A AI Analysis (1-Click Demo):"),
-                                    react_1.default.createElement("div", { className: "flex flex-wrap gap-2" }, SIMULATED_ATTACKS.map((sim, idx) => (react_1.default.createElement("button", { key: idx, type: "button", disabled: simulating, onClick: () => handleSimulateAttack(idx), className: "px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 hover:bg-blue-700 hover:text-white hover:border-blue-700 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-600 transition cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5" },
-                                        sim.icon === 'flame' && react_1.default.createElement(lucide_react_1.Flame, { className: "w-3.5 h-3.5 text-rose-500 shrink-0" }),
-                                        sim.icon === 'zap' && react_1.default.createElement(lucide_react_1.Zap, { className: "w-3.5 h-3.5 text-amber-500 shrink-0" }),
-                                        sim.icon === 'globe' && react_1.default.createElement(lucide_react_1.Globe, { className: "w-3.5 h-3.5 text-sky-500 shrink-0" }),
-                                        react_1.default.createElement("span", null, sim.label)))))))),
-                        react_1.default.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5" },
-                            react_1.default.createElement("button", { type: "button", onClick: () => {
-                                    setSeverityFilter('ALL');
-                                    setActivePage('workspace');
-                                }, className: "text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-blue-700 hover:border-blue-600 transition min-w-0 overflow-hidden" },
-                                react_1.default.createElement("div", { className: "text-xs font-bold text-slate-500 dark:text-slate-400 uppercase truncate" }, "Total Alerts"),
-                                react_1.default.createElement("div", { className: "text-3xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-1" }, summary?.total_alerts ?? 0),
-                                react_1.default.createElement("div", { className: "text-xs font-semibold text-blue-700 dark:text-blue-400 mt-1 flex items-center gap-1" },
-                                    react_1.default.createElement(lucide_react_1.ShieldAlert, { className: "w-3.5 h-3.5" }),
-                                    " \u0E08\u0E33\u0E19\u0E27\u0E19\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14")),
-                            react_1.default.createElement("button", { type: "button", onClick: () => {
-                                    setSeverityFilter('CRITICAL');
-                                    setActivePage('workspace');
-                                }, className: "text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-rose-600 bg-rose-50/40 dark:bg-rose-950/20 hover:border-rose-500 transition min-w-0 overflow-hidden" },
-                                react_1.default.createElement("div", { className: "text-xs font-extrabold text-rose-700 dark:text-rose-400 uppercase truncate" }, "Critical (\u0E27\u0E34\u0E01\u0E24\u0E15)"),
-                                react_1.default.createElement("div", { className: "text-3xl font-extrabold font-mono tabular-nums text-rose-600 dark:text-rose-400 mt-1" }, sevCount('CRITICAL')),
-                                react_1.default.createElement("div", { className: "text-xs font-medium text-slate-600 dark:text-slate-400 mt-1" }, "Score 85\u2013100")),
-                            react_1.default.createElement("button", { type: "button", onClick: () => {
-                                    setSeverityFilter('HIGH');
-                                    setActivePage('workspace');
-                                }, className: "text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-amber-500 hover:border-amber-500 transition min-w-0 overflow-hidden" },
-                                react_1.default.createElement("div", { className: "text-xs font-extrabold text-amber-700 dark:text-amber-400 uppercase truncate" }, "High (\u0E2A\u0E39\u0E07)"),
-                                react_1.default.createElement("div", { className: "text-3xl font-extrabold font-mono tabular-nums text-amber-600 dark:text-amber-400 mt-1" }, sevCount('HIGH')),
-                                react_1.default.createElement("div", { className: "text-xs text-slate-500 dark:text-slate-400 mt-1" }, "Score 70\u201384")),
-                            react_1.default.createElement("button", { type: "button", onClick: () => {
-                                    setSeverityFilter('MEDIUM');
-                                    setActivePage('workspace');
-                                }, className: "text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-sky-600 hover:border-sky-500 transition min-w-0 overflow-hidden" },
-                                react_1.default.createElement("div", { className: "text-xs font-extrabold text-sky-700 dark:text-sky-400 uppercase truncate" }, "Medium (\u0E1B\u0E32\u0E19\u0E01\u0E25\u0E32\u0E07)"),
-                                react_1.default.createElement("div", { className: "text-3xl font-extrabold font-mono tabular-nums text-sky-600 dark:text-sky-400 mt-1" }, sevCount('MEDIUM')),
-                                react_1.default.createElement("div", { className: "text-xs text-slate-500 dark:text-slate-400 mt-1" }, "Score 45\u201369")),
-                            react_1.default.createElement("button", { type: "button", onClick: () => {
-                                    setSeverityFilter('LOW');
-                                    setActivePage('workspace');
-                                }, className: "text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-emerald-600 hover:border-emerald-500 transition min-w-0 overflow-hidden" },
-                                react_1.default.createElement("div", { className: "text-xs font-extrabold text-emerald-700 dark:text-emerald-400 uppercase truncate" }, "Low (\u0E15\u0E48\u0E33)"),
-                                react_1.default.createElement("div", { className: "text-3xl font-extrabold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-1" }, sevCount('LOW')),
-                                react_1.default.createElement("div", { className: "text-xs text-slate-500 dark:text-slate-400 mt-1" }, "Score 0\u201344")),
-                            react_1.default.createElement("button", { type: "button", onClick: () => setActivePage('review'), className: "text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-amber-600 hover:border-amber-500 transition min-w-0 overflow-hidden" },
-                                react_1.default.createElement("div", { className: "text-xs font-extrabold text-amber-700 dark:text-amber-300 uppercase truncate" }, "\u0E23\u0E2D\u0E01\u0E32\u0E23\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A"),
-                                react_1.default.createElement("div", { className: "text-3xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-1" }, summary?.pending_review_count ?? 0),
-                                react_1.default.createElement("div", { className: "text-xs font-semibold text-amber-700 dark:text-amber-400 mt-1 flex items-center gap-1" },
-                                    react_1.default.createElement(lucide_react_1.Clock, { className: "w-3.5 h-3.5" }),
-                                    " \u0E44\u0E1B\u0E2B\u0E19\u0E49\u0E32 Review \u2192"))),
-                        summary?.evaluation_metrics?.available && (react_1.default.createElement("div", { className: "sylva-glass-card rounded-[24px] p-5 border border-emerald-500/35 space-y-3" },
-                            react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" },
-                                react_1.default.createElement("div", null,
-                                    react_1.default.createElement("span", { className: "text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block" }, "Empirical Evaluation Metrics (\u0E1C\u0E25\u0E17\u0E14\u0E2A\u0E2D\u0E1A\u0E40\u0E1B\u0E23\u0E35\u0E22\u0E1A\u0E40\u0E17\u0E35\u0E22\u0E1A\u0E01\u0E31\u0E1A\u0E0A\u0E38\u0E14\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E2D\u0E49\u0E32\u0E07\u0E2D\u0E34\u0E07 Ground Truth)"),
-                                    react_1.default.createElement("h2", { className: "text-sm sm:text-base font-extrabold text-slate-900 dark:text-white" }, "\u0E1B\u0E23\u0E30\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E20\u0E32\u0E1E\u0E04\u0E27\u0E32\u0E21\u0E41\u0E21\u0E48\u0E19\u0E22\u0E33\u0E02\u0E2D\u0E07 Risk Scoring, AI Analysis \u0E41\u0E25\u0E30 MITRE ATT&CK Mapping")),
-                                react_1.default.createElement("span", { className: "px-3 py-1 rounded-full text-xs font-mono font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-400/40" },
-                                    "Matched Samples: ",
-                                    summary.evaluation_metrics.matched_samples ?? 12,
-                                    " Alerts")),
-                            react_1.default.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3" },
-                                react_1.default.createElement("div", { className: "p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 min-w-0" },
-                                    react_1.default.createElement("div", { className: "text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate" }, "Precision"),
-                                    react_1.default.createElement("div", { className: "text-xl font-mono font-extrabold text-emerald-700 dark:text-emerald-400 mt-0.5" },
-                                        summary.evaluation_metrics.precision ?? 100,
-                                        "%")),
-                                react_1.default.createElement("div", { className: "p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 min-w-0" },
-                                    react_1.default.createElement("div", { className: "text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate" }, "Recall"),
-                                    react_1.default.createElement("div", { className: "text-xl font-mono font-extrabold text-emerald-700 dark:text-emerald-400 mt-0.5" },
-                                        summary.evaluation_metrics.recall ?? 100,
-                                        "%")),
-                                react_1.default.createElement("div", { className: "p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 min-w-0" },
-                                    react_1.default.createElement("div", { className: "text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate" }, "F1-Score"),
-                                    react_1.default.createElement("div", { className: "text-xl font-mono font-extrabold text-sky-700 dark:text-sky-400 mt-0.5" },
-                                        summary.evaluation_metrics.f1_score ?? 100,
-                                        "%")),
-                                react_1.default.createElement("div", { className: "p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 min-w-0" },
-                                    react_1.default.createElement("div", { className: "text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate" }, "Severity Accuracy"),
-                                    react_1.default.createElement("div", { className: "text-xl font-mono font-extrabold text-amber-600 dark:text-amber-400 mt-0.5" },
-                                        summary.evaluation_metrics.severity_accuracy ?? 91.7,
-                                        "%")),
-                                react_1.default.createElement("div", { className: "p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 min-w-0" },
-                                    react_1.default.createElement("div", { className: "text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate" }, "MITRE Mapping Accuracy"),
-                                    react_1.default.createElement("div", { className: "text-xl font-mono font-extrabold text-purple-700 dark:text-purple-400 mt-0.5" },
-                                        summary.evaluation_metrics.mitre_mapping_accuracy ?? 100,
-                                        "%"))))),
-                        react_1.default.createElement("div", { className: "grid grid-cols-12 gap-5" },
-                            react_1.default.createElement(ChartsSection_1.ChartsSection, { summary: summary, onSelectAlertId: (id) => {
-                                    const found = alerts.find((a) => a.id === id);
-                                    if (found)
-                                        handleInspectAlert(found);
-                                } })),
-                        react_1.default.createElement("div", { className: "grid grid-cols-1 xl:grid-cols-12 gap-5" },
-                            react_1.default.createElement("div", { className: "xl:col-span-8 sylva-glass-card rounded-[26px] overflow-hidden" },
-                                react_1.default.createElement("div", { className: "px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between" },
-                                    react_1.default.createElement("div", null,
-                                        react_1.default.createElement("h2", { className: "text-base font-bold text-slate-900 dark:text-white" }, "\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E41\u0E08\u0E49\u0E07\u0E40\u0E15\u0E37\u0E2D\u0E19\u0E25\u0E48\u0E32\u0E2A\u0E38\u0E14 (Recent Alerts)"),
-                                        react_1.default.createElement("p", { className: "text-xs text-slate-500 dark:text-slate-400" }, "\u0E04\u0E25\u0E34\u0E01\u0E17\u0E35\u0E48\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E40\u0E1B\u0E34\u0E14\u0E2B\u0E19\u0E49\u0E32 AI Analysis \u0E2B\u0E23\u0E37\u0E2D\u0E01\u0E14\u0E1B\u0E38\u0E48\u0E21 Review")),
-                                    react_1.default.createElement("button", { onClick: () => setActivePage('workspace'), className: "inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer" },
-                                        "\u0E14\u0E39\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14\u0E43\u0E19\u0E2B\u0E19\u0E49\u0E32 Analysis Workspace ",
-                                        react_1.default.createElement(lucide_react_1.ArrowRight, { className: "w-3.5 h-3.5" }))),
-                                react_1.default.createElement("div", { className: "p-3 overflow-x-auto" },
-                                    react_1.default.createElement("table", { className: "w-full text-left border-collapse" },
-                                        react_1.default.createElement("thead", null,
-                                            react_1.default.createElement("tr", { className: "text-xs uppercase font-bold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700" },
-                                                react_1.default.createElement("th", { className: "p-2.5" }, "Alert ID"),
-                                                react_1.default.createElement("th", { className: "p-2.5 text-center" }, "Risk Score"),
-                                                react_1.default.createElement("th", { className: "p-2.5 text-center" }, "Severity"),
-                                                react_1.default.createElement("th", { className: "p-2.5" }, "\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C & AI Summary"),
-                                                react_1.default.createElement("th", { className: "p-2.5" }, "Host & IP"),
-                                                react_1.default.createElement("th", { className: "p-2.5 text-right" }, "\u0E01\u0E32\u0E23\u0E14\u0E33\u0E40\u0E19\u0E34\u0E19\u0E01\u0E32\u0E23"))),
-                                        react_1.default.createElement("tbody", { className: "text-sm font-medium divide-y divide-slate-200 dark:divide-slate-700/70" }, alerts.slice(0, 6).map((alert) => {
-                                            const an = alert.analysis;
-                                            return (react_1.default.createElement("tr", { key: alert.id, onClick: () => handleInspectAlert(alert), className: "hover:bg-slate-50 dark:hover:bg-slate-800/60 transition cursor-pointer" },
-                                                react_1.default.createElement("td", { className: "p-2.5 font-mono font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap" }, alert.alert_code),
-                                                react_1.default.createElement("td", { className: "p-2.5 text-center font-mono font-extrabold text-slate-900 dark:text-white" }, an?.risk_score ?? 0),
-                                                react_1.default.createElement("td", { className: "p-2.5 text-center" },
-                                                    react_1.default.createElement(SeverityBadge_1.SeverityBadge, { severity: an?.severity })),
-                                                react_1.default.createElement("td", { className: "p-2.5 max-w-xs" },
-                                                    react_1.default.createElement("div", { className: "font-bold text-slate-900 dark:text-white truncate" }, an?.incident_type || alert.description),
-                                                    react_1.default.createElement("div", { className: "text-xs text-slate-600 dark:text-slate-300 truncate" }, an?.ai_summary)),
-                                                react_1.default.createElement("td", { className: "p-2.5 font-mono text-xs" },
-                                                    react_1.default.createElement("div", { className: "font-bold text-slate-900 dark:text-white" }, alert.hostname),
-                                                    react_1.default.createElement("div", { className: "text-sky-700 dark:text-sky-400" }, alert.src_ip || 'internal')),
-                                                react_1.default.createElement("td", { className: "p-2.5 text-right whitespace-nowrap" },
-                                                    react_1.default.createElement("button", { onClick: (e) => {
-                                                            e.stopPropagation();
-                                                            handleInspectAlert(alert);
-                                                        }, className: "px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer inline-flex items-center gap-1" },
-                                                        react_1.default.createElement(lucide_react_1.Eye, { className: "w-3.5 h-3.5" }),
-                                                        "AI Analysis"))));
-                                        }))))),
-                            react_1.default.createElement("div", { className: "xl:col-span-4 sylva-glass-card rounded-[26px] p-5 flex flex-col" },
-                                react_1.default.createElement("div", { className: "flex items-center justify-between pb-3 mb-3 border-b border-slate-200 dark:border-slate-700/80" },
-                                    react_1.default.createElement("div", null,
-                                        react_1.default.createElement("h2", { className: "text-base font-bold text-slate-900 dark:text-white" },
-                                            "Alerts \u0E17\u0E35\u0E48\u0E23\u0E2D\u0E01\u0E32\u0E23\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A (",
-                                            pendingAlertsList.length,
-                                            ")"),
-                                        react_1.default.createElement("p", { className: "text-xs text-slate-500 dark:text-slate-400" }, "\u0E04\u0E25\u0E34\u0E01\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E44\u0E1B\u0E2B\u0E19\u0E49\u0E32 Analyst Review")),
-                                    react_1.default.createElement("button", { onClick: () => setActivePage('review'), className: "text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer" }, "\u0E40\u0E1B\u0E34\u0E14\u0E2B\u0E19\u0E49\u0E32 Review ->")),
-                                react_1.default.createElement("div", { className: "space-y-2.5 overflow-y-auto max-h-[380px] pr-1" }, pendingAlertsList.slice(0, 6).map((a) => (react_1.default.createElement("button", { key: a.id, onClick: () => handleReviewAlert(a), className: "w-full text-left p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-900/80 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition cursor-pointer space-y-1.5 overflow-hidden" },
-                                    react_1.default.createElement("div", { className: "flex items-center justify-between gap-2" },
-                                        react_1.default.createElement("span", { className: "font-mono text-xs font-extrabold text-emerald-700 dark:text-emerald-400" }, a.alert_code),
-                                        react_1.default.createElement(SeverityBadge_1.SeverityBadge, { severity: a.analysis?.severity })),
-                                    react_1.default.createElement("div", { className: "text-sm font-bold text-slate-900 dark:text-white truncate" }, a.analysis?.incident_type || a.description),
-                                    react_1.default.createElement("div", { className: "flex items-center justify-between text-xs text-slate-600 dark:text-slate-300" },
-                                        react_1.default.createElement("span", { className: "font-mono truncate" },
-                                            "@",
-                                            a.hostname),
-                                        react_1.default.createElement("span", { className: "font-bold text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1 shrink-0" },
-                                            react_1.default.createElement(lucide_react_1.UserCheck, { className: "w-3.5 h-3.5" }),
-                                            " \u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A")))))))),
-                        react_1.default.createElement(IngestPage_1.IngestPage, { alerts: alerts, workspaceId: activeWorkspace?.id, userEmail: currentUser.email, onIngestSuccess: () => {
-                                setLatestNotification('นำเข้าและวิเคราะห์ข้อมูล Security Alerts เสร็จสิ้น');
-                                loadData();
-                            }, onSelectEventForDetails: (a) => {
-                                setSelectedAlert(a);
-                                setActivePage('workspace');
-                            } }))),
+                    activePage === 'dashboard' && (react_1.default.createElement(DashboardPage_1.DashboardPage, { summary: summary, alerts: alerts, activeWorkspace: activeWorkspace, currentUser: currentUser, simulating: simulating, onSimulateAttack: handleSimulateAttack, onOpenWorkspace: () => setActivePage('workspace'), onFilterSeverityAndOpenWorkspace: (sev) => {
+                            setSeverityFilter(sev);
+                            setActivePage('workspace');
+                        }, onOpenReview: () => setActivePage('review'), onInspectAlert: handleInspectAlert, onReviewAlert: handleReviewAlert, onIngestSuccess: () => {
+                            setLatestNotification('นำเข้าและวิเคราะห์ข้อมูล Security Alerts เสร็จสิ้น');
+                            loadData();
+                        }, onSelectEventForDetails: handleInspectAlert })),
                     activePage === 'workspace' && (react_1.default.createElement("div", { className: "grid grid-cols-1 xl:grid-cols-12 gap-5 items-start pt-1" },
                         react_1.default.createElement("div", { className: "xl:col-span-3 min-w-0" },
                             react_1.default.createElement(SecurityAlertsPage_1.SecurityAlertsPage, { alerts: alerts, selectedAlert: selectedAlert, onSelectAlert: (a) => setSelectedAlert(a), workspaceCode: activeWorkspace?.workspace_code, workspaceName: activeWorkspace?.name, userRole: activeWorkspace?.current_user_role, severityFilter: severityFilter, setSeverityFilter: setSeverityFilter, statusFilter: statusFilter, setStatusFilter: setStatusFilter, searchQuery: searchQuery, setSearchQuery: setSearchQuery, onInspectAlert: (a) => setSelectedAlert(a), onReviewAlert: handleReviewAlert })),
                         react_1.default.createElement("div", { className: "xl:col-span-9 min-w-0" },
-                            react_1.default.createElement(AlertDetailPage_1.AlertDetailPage, { alerts: alerts, selectedAlert: selectedAlert, workspaceCode: activeWorkspace?.workspace_code, workspaceName: activeWorkspace?.name, userEmail: currentUser.email, userRole: activeWorkspace?.current_user_role, onSelectAlert: (a) => setSelectedAlert(a), onGoToReview: (a) => handleReviewAlert(a), onGoToReports: () => setActivePage('reports'), onConfirmed: (updated) => {
+                            react_1.default.createElement(AlertDetailPage_1.AlertDetailPage, { alerts: alerts, selectedAlert: selectedAlert, workspaceCode: activeWorkspace?.workspace_code, workspaceName: activeWorkspace?.name, userEmail: currentUser.email, userRole: activeWorkspace?.current_user_role, onSelectAlert: (a) => setSelectedAlert(a), onGoToReview: handleReviewAlert, onGoToReports: () => setActivePage('reports'), onConfirmed: (updated) => {
                                     setSelectedAlert(updated);
                                     setLatestNotification(`ยืนยันผลวิเคราะห์ ${updated.alert_code} เสร็จสิ้น`);
                                     loadData();
@@ -21861,42 +21647,9 @@ function App() {
                                 loadData();
                             } }),
                         react_1.default.createElement(AuditTrailPage_1.AuditTrailPage, { logs: auditLogs, workspaceCode: activeWorkspace?.workspace_code, workspaceName: activeWorkspace?.name, userRole: activeWorkspace?.current_user_role }))),
-                    activePage === 'reports' && (react_1.default.createElement(ReportsPage_1.ReportsPage, { summary: summary, alerts: alerts, onFinishAndClearTemp: handleEndSession, onSelectAlert: (a) => handleInspectAlert(a) })))),
+                    activePage === 'reports' && (react_1.default.createElement(ReportsPage_1.ReportsPage, { summary: summary, alerts: alerts, onSelectAlert: handleInspectAlert })))),
             react_1.default.createElement("div", { className: "flex fixed bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 z-40 pointer-events-none" },
-                react_1.default.createElement(MagnificationDock_1.MagnificationDock, { panelHeight: 78, baseItemSize: 46, magnification: 68, distance: 160, spring: { mass: 0.1, stiffness: 150, damping: 12 }, items: [
-                        {
-                            icon: react_1.default.createElement(lucide_react_1.LayoutDashboard, { className: "w-5 h-5" }),
-                            label: 'Dashboard & Upload (1)',
-                            active: activePage === 'dashboard',
-                            onClick: () => setActivePage('dashboard'),
-                        },
-                        {
-                            icon: react_1.default.createElement(lucide_react_1.ShieldAlert, { className: "w-5 h-5" }),
-                            label: 'Analysis Workspace (2)',
-                            active: activePage === 'workspace',
-                            badge: summary?.total_alerts ?? alerts.length,
-                            onClick: () => setActivePage('workspace'),
-                        },
-                        {
-                            icon: react_1.default.createElement(lucide_react_1.UserCheck, { className: "w-5 h-5" }),
-                            label: 'Analyst Review & Audit (3)',
-                            active: activePage === 'review',
-                            badge: summary?.pending_review_count ?? 0,
-                            onClick: () => setActivePage('review'),
-                        },
-                        {
-                            icon: react_1.default.createElement(lucide_react_1.FileBarChart2, { className: "w-5 h-5" }),
-                            label: 'Reports & Export (4)',
-                            active: activePage === 'reports',
-                            onClick: () => setActivePage('reports'),
-                        },
-                        {
-                            icon: react_1.default.createElement(lucide_react_1.Trash2, { className: "w-5 h-5" }),
-                            label: 'End Session (ล้างข้อมูลชั่วคราว)',
-                            className: '!text-rose-600 dark:!text-rose-400 hover:!bg-rose-50 dark:hover:!bg-rose-950/60 !border-rose-300 dark:!border-rose-500/40',
-                            onClick: () => handleEndSession(),
-                        },
-                    ] })))));
+                react_1.default.createElement(MagnificationDock_1.MagnificationDock, { panelHeight: 78, baseItemSize: 46, magnification: 68, distance: 160, spring: { mass: 0.1, stiffness: 150, damping: 12 }, items: dockItems })))));
 }
 exports.default = App;
 
@@ -22165,61 +21918,81 @@ const StatusBadge = ({ status }) => {
 exports.StatusBadge = StatusBadge;
 
 });
-defineMod("./components/WorkspaceScopeBanner", function(module, exports, require) {
+defineMod("./constants/simulatedAttacks", function(module, exports, require) {
 "use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.WorkspaceScopeBanner = void 0;
-const react_1 = __importDefault(require("react"));
-const lucide_react_1 = require("lucide-react");
-const WorkspaceScopeBanner = ({ activeWorkspace, currentUser, accessibleWorkspaces, onSwitchWorkspace, onOpenWorkspacesPage, }) => {
-    if (!activeWorkspace)
-        return null;
-    const role = activeWorkspace.current_user_role || 'OWNER';
-    const roleBadge = role === 'OWNER'
-        ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/40'
-        : role === 'ANALYST'
-            ? 'bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-500/20 dark:text-sky-200 dark:border-sky-400/40'
-            : 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-400/40';
-    return (react_1.default.createElement("div", { className: "sylva-glass-card rounded-[20px] px-4 py-2.5 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-2.5 text-xs" },
-        react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2 min-w-0" },
-            react_1.default.createElement("span", { className: "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-extrabold whitespace-nowrap" },
-                react_1.default.createElement(lucide_react_1.FolderKanban, { className: "w-3.5 h-3.5 shrink-0" }),
-                "\u0E2B\u0E49\u0E2D\u0E07\u0E1B\u0E31\u0E08\u0E08\u0E38\u0E1A\u0E31\u0E19: ",
-                activeWorkspace.name,
-                " (",
-                activeWorkspace.workspace_code,
-                ")"),
-            react_1.default.createElement("span", { className: `px-2.5 py-0.5 rounded-full font-mono font-extrabold border whitespace-nowrap ${roleBadge}` },
-                currentUser.email,
-                " \u00B7 ",
-                role),
-            react_1.default.createElement("span", { className: "text-slate-500 dark:text-slate-400 font-semibold hidden md:inline" },
-                "(\u0E41\u0E2A\u0E14\u0E07\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E02\u0E2D\u0E07\u0E2B\u0E49\u0E2D\u0E07 ",
-                activeWorkspace.workspace_code,
-                " \u0E08\u0E33\u0E19\u0E27\u0E19 ",
-                activeWorkspace.alerts_count,
-                " \u0E23\u0E32\u0E22\u0E01\u0E32\u0E23)")),
-        react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
-            accessibleWorkspaces.length > 1 && (react_1.default.createElement("div", { className: "inline-flex items-center gap-1" },
-                react_1.default.createElement(lucide_react_1.ArrowLeftRight, { className: "w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" }),
-                react_1.default.createElement("select", { value: activeWorkspace.id, onChange: (e) => {
-                        const target = accessibleWorkspaces.find((w) => w.id === e.target.value);
-                        if (target)
-                            onSwitchWorkspace(target);
-                    }, className: "px-2.5 py-1 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none cursor-pointer" }, accessibleWorkspaces.map((w) => (react_1.default.createElement("option", { key: w.id, value: w.id },
-                    "\u0E2A\u0E25\u0E31\u0E1A\u0E2B\u0E49\u0E2D\u0E07: ",
-                    w.name,
-                    " (",
-                    w.workspace_code,
-                    ")")))))),
-            react_1.default.createElement("button", { type: "button", onClick: onOpenWorkspacesPage, className: "inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-bold cursor-pointer whitespace-nowrap" },
-                react_1.default.createElement(lucide_react_1.Users, { className: "w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" }),
-                "\u0E08\u0E31\u0E14\u0E01\u0E32\u0E23\u0E2B\u0E49\u0E2D\u0E07 & \u0E40\u0E0A\u0E34\u0E0D\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01"))));
-};
-exports.WorkspaceScopeBanner = WorkspaceScopeBanner;
+exports.SIMULATED_ATTACKS = void 0;
+exports.SIMULATED_ATTACKS = [
+    {
+        icon: 'flame',
+        label: 'จำลอง Ransomware (LockBit)',
+        payload: {
+            id: `sim-ransom-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            agent: { id: '012', name: 'erp-finance-db-01', ip: '10.20.9.10' },
+            rule: {
+                id: '87999',
+                level: 15,
+                description: 'Ransomware activity: Volume Shadow Copy deletion via vssadmin.exe and mass file encryption (.lockbit) on ERP server.',
+                mitre: { id: ['T1486', 'T1490'] },
+            },
+            data: {
+                srcip: '10.20.4.109',
+                dstip: '10.20.9.10',
+                srcuser: 'CORP\\admin_erp',
+                process: 'vssadmin.exe',
+                command_line: 'vssadmin.exe delete shadows /all /quiet && lockbit_crypt.exe -path D:\\ERP_DATA',
+                file_hash: '275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f',
+            },
+            full_log: 'Sysmon Event ID 1: vssadmin.exe delete shadows /all /quiet executed by CORP\\admin_erp on erp-finance-db-01',
+        },
+    },
+    {
+        icon: 'zap',
+        label: 'จำลอง Mimikatz LSASS Dump',
+        payload: {
+            id: `sim-lsass-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            agent: { id: '015', name: 'ad-domain-ctrl-01', ip: '10.20.1.2' },
+            rule: {
+                id: '92088',
+                level: 15,
+                description: 'Critical LSASS process memory dump detected (Mimikatz sekurlsa::logonpasswords signature) on Domain Controller.',
+                mitre: { id: ['T1003.001'] },
+            },
+            data: {
+                srcip: '10.20.1.2',
+                srcuser: 'CORP\\svc_deploy',
+                process: 'procdump64.exe',
+                command_line: 'procdump64.exe -accepteula -ma lsass.exe C:\\Temp\\lsass.dmp',
+                file_hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+            },
+            full_log: 'Sysmon Event ID 10: Process procdump64.exe accessed lsass.exe (GrantedAccess 0x1FFFFF) on ad-domain-ctrl-01',
+        },
+    },
+    {
+        icon: 'globe',
+        label: 'จำลอง SQL Injection Breach',
+        payload: {
+            id: `sim-sqli-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            agent: { id: '018', name: 'api-gateway-prod-02', ip: '10.20.2.88' },
+            rule: {
+                id: '31199',
+                level: 13,
+                description: 'SQL Injection UNION SELECT attack extracting customer credentials from /api/v2/auth/verify.',
+                mitre: { id: ['T1190'] },
+            },
+            data: {
+                srcip: '45.155.205.233',
+                dstip: '10.20.2.88',
+                srcuser: 'anonymous',
+                command_line: "GET /api/v2/auth/verify?token=1' UNION SELECT email,password_hash,api_key FROM accounts-- HTTP/1.1",
+            },
+            full_log: 'WAF Alert: 45.155.205.233 sent UNION SELECT SQLi payload to api-gateway-prod-02 (HTTP 200)',
+        },
+    },
+];
 
 });
 defineMod("./dashboard/ChartsSection", function(module, exports, require) {
@@ -22348,118 +22121,6 @@ const ChartsSection = ({ summary, onSelectAlertId }) => {
 exports.ChartsSection = ChartsSection;
 
 });
-defineMod("./dashboard/MetricsOverview", function(module, exports, require) {
-"use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.MetricsOverview = void 0;
-const react_1 = __importDefault(require("react"));
-const lucide_react_1 = require("lucide-react");
-const MetricsOverview = ({ summary }) => {
-    if (!summary)
-        return null;
-    const evalMetrics = summary.evaluation_metrics;
-    const criticalCount = summary.severity_distribution.find((s) => s.name === 'CRITICAL')?.value ?? 0;
-    const highCount = summary.severity_distribution.find((s) => s.name === 'HIGH')?.value ?? 0;
-    return (react_1.default.createElement(react_1.default.Fragment, null,
-        react_1.default.createElement("div", { className: "flex flex-col col-span-full sm:col-span-6 xl:col-span-4 sylva-glass-card rounded-[24px] overflow-hidden" },
-            react_1.default.createElement("div", { className: "p-5 pb-2" },
-                react_1.default.createElement("div", { className: "flex items-center justify-between mb-3" },
-                    react_1.default.createElement("div", { className: "flex items-center gap-2.5" },
-                        react_1.default.createElement("div", { className: "p-2.5 rounded-2xl bg-emerald-100 text-emerald-700 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-400/30" },
-                            react_1.default.createElement(lucide_react_1.ShieldAlert, { className: "w-5 h-5" })),
-                        react_1.default.createElement("div", null,
-                            react_1.default.createElement("h2", { className: "text-sm font-bold text-slate-900 dark:text-white" }, "Security Alerts Telemetry"),
-                            react_1.default.createElement("p", { className: "text-[11px] font-medium text-slate-600 dark:text-slate-300" },
-                                criticalCount,
-                                " Critical \u00B7 ",
-                                highCount,
-                                " High Severity"))),
-                    react_1.default.createElement("span", { className: "text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/40" },
-                        summary.evidence_backed_rate,
-                        "% Evidence")),
-                react_1.default.createElement("div", { className: "flex items-baseline gap-2.5 mt-1" },
-                    react_1.default.createElement("span", { className: "text-3xl font-extrabold text-slate-900 dark:text-white" }, summary.total_alerts),
-                    react_1.default.createElement("span", { className: "text-xs font-medium text-slate-600 dark:text-slate-300" }, "Normalized Wazuh & CSV Events"))),
-            react_1.default.createElement("div", { className: "mt-auto pt-2" },
-                react_1.default.createElement("svg", { className: "w-full h-20", viewBox: "0 0 389 80", preserveAspectRatio: "none" },
-                    react_1.default.createElement("defs", null,
-                        react_1.default.createElement("linearGradient", { id: "sylvaEmeraldGrad", x1: "0", y1: "0", x2: "0", y2: "1" },
-                            react_1.default.createElement("stop", { offset: "0%", stopColor: "#10b981", stopOpacity: "0.32" }),
-                            react_1.default.createElement("stop", { offset: "100%", stopColor: "#10b981", stopOpacity: "0.0" }))),
-                    react_1.default.createElement("path", { d: "M0,62 L45,54 L95,58 L140,34 L195,44 L245,20 L300,28 L345,10 L389,14 L389,80 L0,80 Z", fill: "url(#sylvaEmeraldGrad)" }),
-                    react_1.default.createElement("path", { d: "M0,62 L45,54 L95,58 L140,34 L195,44 L245,20 L300,28 L345,10 L389,14", fill: "none", stroke: "#10b981", strokeWidth: "2.5" })))),
-        react_1.default.createElement("div", { className: "flex flex-col col-span-full sm:col-span-6 xl:col-span-4 sylva-glass-card rounded-[24px] overflow-hidden" },
-            react_1.default.createElement("div", { className: "p-5 pb-2" },
-                react_1.default.createElement("div", { className: "flex items-center justify-between mb-3" },
-                    react_1.default.createElement("div", { className: "flex items-center gap-2.5" },
-                        react_1.default.createElement("div", { className: "p-2.5 rounded-2xl bg-blue-100 text-blue-900 border border-blue-300 dark:bg-blue-800/30 dark:text-blue-200 dark:border-blue-500/40" },
-                            react_1.default.createElement(lucide_react_1.Clock, { className: "w-5 h-5" })),
-                        react_1.default.createElement("div", null,
-                            react_1.default.createElement("h2", { className: "text-sm font-bold text-slate-900 dark:text-white" }, "Human-in-the-Loop Queue"),
-                            react_1.default.createElement("p", { className: "text-[11px] font-medium text-slate-600 dark:text-slate-300" }, "Module 6: Analyst Decision Support"))),
-                    react_1.default.createElement("span", { className: "text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-900 border border-blue-300 dark:bg-blue-800/30 dark:text-blue-200 dark:border-blue-500/40" },
-                        summary.reviewed_count,
-                        " Reviewed")),
-                react_1.default.createElement("div", { className: "flex items-baseline gap-2.5 mt-1" },
-                    react_1.default.createElement("span", { className: "text-3xl font-extrabold text-slate-900 dark:text-white" }, summary.pending_review_count),
-                    react_1.default.createElement("span", { className: "text-xs font-medium text-slate-600 dark:text-slate-300" }, "Pending SOC Analyst Approval"))),
-            react_1.default.createElement("div", { className: "mt-auto pt-2" },
-                react_1.default.createElement("svg", { className: "w-full h-20", viewBox: "0 0 389 80", preserveAspectRatio: "none" },
-                    react_1.default.createElement("defs", null,
-                        react_1.default.createElement("linearGradient", { id: "sylvaTealGrad", x1: "0", y1: "0", x2: "0", y2: "1" },
-                            react_1.default.createElement("stop", { offset: "0%", stopColor: "#1e3a8a", stopOpacity: "0.34" }),
-                            react_1.default.createElement("stop", { offset: "100%", stopColor: "#1e3a8a", stopOpacity: "0.0" }))),
-                    react_1.default.createElement("path", { d: "M0,55 L55,42 L110,48 L165,28 L220,34 L275,20 L330,26 L389,12 L389,80 L0,80 Z", fill: "url(#sylvaTealGrad)" }),
-                    react_1.default.createElement("path", { d: "M0,55 L55,42 L110,48 L165,28 L220,34 L275,20 L330,26 L389,12", fill: "none", stroke: "#1d4ed8", strokeWidth: "2.5" })))),
-        react_1.default.createElement("div", { className: "flex flex-col justify-between col-span-full sm:col-span-6 xl:col-span-4 sylva-glass-card rounded-[24px] p-5" },
-            react_1.default.createElement("div", null,
-                react_1.default.createElement("div", { className: "flex items-center justify-between mb-3" },
-                    react_1.default.createElement("div", { className: "flex items-center gap-2.5" },
-                        react_1.default.createElement("div", { className: "p-2.5 rounded-2xl bg-amber-100 text-amber-700 border border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-400/30" },
-                            react_1.default.createElement(lucide_react_1.Award, { className: "w-5 h-5" })),
-                        react_1.default.createElement("div", null,
-                            react_1.default.createElement("h2", { className: "text-sm font-bold text-slate-900 dark:text-white" }, "Ground-Truth Benchmark"),
-                            react_1.default.createElement("p", { className: "text-[11px] font-medium text-slate-600 dark:text-slate-300" },
-                                evalMetrics?.matched_samples ?? 12,
-                                " Labeled SOC Scenarios"))),
-                    react_1.default.createElement("span", { className: "text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700" },
-                        summary.avg_analysis_duration_ms,
-                        " ms")),
-                react_1.default.createElement("div", { className: "flex items-baseline gap-2 mt-1" },
-                    react_1.default.createElement("span", { className: "text-3xl font-extrabold text-emerald-600 dark:text-emerald-400" },
-                        evalMetrics?.f1_score ?? 100,
-                        "%"),
-                    react_1.default.createElement("span", { className: "text-xs font-bold text-slate-800 dark:text-slate-100" }, "F1-Score"),
-                    react_1.default.createElement("span", { className: "text-[11px] font-medium text-slate-600 dark:text-slate-300" },
-                        "(Precision ",
-                        evalMetrics?.precision ?? 100,
-                        "% \u00B7 Recall ",
-                        evalMetrics?.recall ?? 100,
-                        "%)"))),
-            react_1.default.createElement("div", { className: "grid grid-cols-3 gap-2 pt-3 mt-3 border-t border-slate-200 dark:border-slate-700/80 text-center" },
-                react_1.default.createElement("div", { className: "p-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700" },
-                    react_1.default.createElement("div", { className: "text-[10px] uppercase text-slate-500 dark:text-slate-400 font-bold" }, "Risk Acc."),
-                    react_1.default.createElement("div", { className: "text-xs font-extrabold text-slate-900 dark:text-white mt-0.5" },
-                        evalMetrics?.severity_accuracy ?? 91.7,
-                        "%")),
-                react_1.default.createElement("div", { className: "p-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700" },
-                    react_1.default.createElement("div", { className: "text-[10px] uppercase text-slate-500 dark:text-slate-400 font-bold" }, "MITRE Acc."),
-                    react_1.default.createElement("div", { className: "text-xs font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5" },
-                        evalMetrics?.mitre_mapping_accuracy ?? 100,
-                        "%")),
-                react_1.default.createElement("div", { className: "p-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700" },
-                    react_1.default.createElement("div", { className: "text-[10px] uppercase text-slate-500 dark:text-slate-400 font-bold" }, "TP / TN"),
-                    react_1.default.createElement("div", { className: "text-xs font-extrabold text-sky-600 dark:text-sky-400 mt-0.5" },
-                        evalMetrics?.confusion_matrix?.tp ?? 10,
-                        " / ",
-                        evalMetrics?.confusion_matrix?.tn ?? 2))))));
-};
-exports.MetricsOverview = MetricsOverview;
-
-});
 defineMod("./main", function(module, exports, require) {
 "use strict";
 var __importDefault = (this && this.__importDefault) || function (mod) {
@@ -22471,612 +22132,6 @@ const client_1 = __importDefault(require("react-dom/client"));
 const App_1 = __importDefault(require("./App"));
 client_1.default.createRoot(document.getElementById('root')).render(react_1.default.createElement(react_1.default.StrictMode, null,
     react_1.default.createElement(App_1.default, null)));
-
-});
-defineMod("./pages/AccessVerifyEmailPage", function(module, exports, require) {
-"use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || function (mod) {
-    if (mod && mod.__esModule) return mod;
-    var result = {};
-    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
-    __setModuleDefault(result, mod);
-    return result;
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.AccessVerifyEmailPage = void 0;
-const react_1 = __importStar(require("react"));
-const lucide_react_1 = require("lucide-react");
-const api_1 = require("../services/api");
-const AccessVerifyEmailPage = ({ currentUser, activeWorkspace, isEmailLoggedIn = true, onUserVerified, onInvitationAccepted, onGoToWorkspaces, onLogoutEmail, }) => {
-    const [emailInput, setEmailInput] = (0, react_1.useState)(currentUser.email);
-    const [inviteToken, setInviteToken] = (0, react_1.useState)('');
-    const [joinEmail, setJoinEmail] = (0, react_1.useState)('');
-    const [loading, setLoading] = (0, react_1.useState)(false);
-    const [feedback, setFeedback] = (0, react_1.useState)(null);
-    const [myInvites, setMyInvites] = (0, react_1.useState)([]);
-    const loadMyInvites = (0, react_1.useCallback)(async () => {
-        try {
-            const list = await (0, api_1.fetchMyPendingInvitations)(currentUser.email);
-            setMyInvites(list);
-        }
-        catch {
-            setMyInvites([]);
-        }
-    }, [currentUser.email]);
-    (0, react_1.useEffect)(() => {
-        loadMyInvites();
-    }, [loadMyInvites]);
-    const handleVerifyEmail = async (e) => {
-        e.preventDefault();
-        setFeedback(null);
-        try {
-            setLoading(true);
-            const res = await (0, api_1.verifyPasswordlessEmail)({
-                email: emailInput.trim(),
-            });
-            onUserVerified(res.user);
-            setFeedback({
-                type: 'success',
-                text: `เข้าสู่ระบบด้วยอีเมล ${res.user.email} สำเร็จ — เข้าร่วมแล้ว ${res.workspaces_joined} Workspace`,
-            });
-        }
-        catch (err) {
-            setFeedback({
-                type: 'error',
-                text: err instanceof Error ? err.message : 'ไม่สามารถเข้าสู่ระบบด้วยอีเมลได้',
-            });
-        }
-        finally {
-            setLoading(false);
-        }
-    };
-    const handleAcceptInvite = async (e) => {
-        e.preventDefault();
-        setFeedback(null);
-        try {
-            setLoading(true);
-            let cleanToken = inviteToken.trim();
-            if (cleanToken.includes('invite_token=')) {
-                cleanToken = cleanToken.split('invite_token=')[1].split('&')[0];
-            }
-            const res = await (0, api_1.acceptWorkspaceInvitation)({
-                token: cleanToken,
-                email: joinEmail.trim() || undefined,
-            });
-            setInviteToken('');
-            setFeedback({
-                type: 'success',
-                text: `ตอบรับคำเชิญสำเร็จ! เพิ่ม ${res.user.email} เข้าสู่ห้อง '${res.workspace_name}' (${res.workspace_code}) ในบทบาท ${res.role} เรียบร้อยแล้ว`,
-            });
-            onInvitationAccepted(res.workspace_id, res.user);
-        }
-        catch (err) {
-            setFeedback({
-                type: 'error',
-                text: err instanceof Error ? err.message : 'ลิงก์คำเชิญไม่ถูกต้องหรือหมดอายุ',
-            });
-        }
-        finally {
-            setLoading(false);
-        }
-    };
-    return (react_1.default.createElement("div", { className: "space-y-5 pt-1" },
-        react_1.default.createElement("div", { className: "sylva-glass-card rounded-[26px] p-6 space-y-4" },
-            react_1.default.createElement("div", { className: "min-w-0" },
-                react_1.default.createElement("span", { className: "text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block" }, "Page 1 \u2014 E-mail Only Login (\u0E40\u0E02\u0E49\u0E32\u0E2A\u0E39\u0E48\u0E23\u0E30\u0E1A\u0E1A\u0E14\u0E49\u0E27\u0E22\u0E2D\u0E35\u0E40\u0E21\u0E25\u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19)"),
-                react_1.default.createElement("h2", { className: "text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2 mt-0.5 leading-snug" },
-                    react_1.default.createElement(lucide_react_1.MailCheck, { className: "w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0" }),
-                    react_1.default.createElement("span", null, "\u0E40\u0E02\u0E49\u0E32\u0E2A\u0E39\u0E48\u0E23\u0E30\u0E1A\u0E1A\u0E14\u0E49\u0E27\u0E22\u0E2D\u0E35\u0E40\u0E21\u0E25\u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19 (E-mail Login) \u0E41\u0E25\u0E30\u0E40\u0E02\u0E49\u0E32\u0E23\u0E48\u0E27\u0E21\u0E2B\u0E49\u0E2D\u0E07\u0E1C\u0E48\u0E32\u0E19\u0E25\u0E34\u0E07\u0E01\u0E4C\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D")),
-                react_1.default.createElement("p", { className: "text-sm font-medium text-slate-600 dark:text-slate-300 mt-1" },
-                    "\u0E23\u0E30\u0E1A\u0E1A\u0E43\u0E0A\u0E49\u0E01\u0E32\u0E23\u0E25\u0E47\u0E2D\u0E01\u0E2D\u0E34\u0E19\u0E14\u0E49\u0E27\u0E22 ",
-                    react_1.default.createElement("strong", null, "E-mail \u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19"),
-                    " (\u0E44\u0E21\u0E48\u0E15\u0E49\u0E2D\u0E07\u0E43\u0E0A\u0E49\u0E23\u0E2B\u0E31\u0E2A\u0E1C\u0E48\u0E32\u0E19\u0E2B\u0E23\u0E37\u0E2D\u0E01\u0E23\u0E2D\u0E01\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E2D\u0E37\u0E48\u0E19) \u2014 \u0E40\u0E21\u0E37\u0E48\u0E2D\u0E01\u0E23\u0E2D\u0E01\u0E2D\u0E35\u0E40\u0E21\u0E25\u0E40\u0E02\u0E49\u0E32\u0E2A\u0E39\u0E48\u0E23\u0E30\u0E1A\u0E1A\u0E41\u0E25\u0E49\u0E27 \u0E23\u0E30\u0E1A\u0E1A\u0E08\u0E30\u0E41\u0E2A\u0E14\u0E07\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E2B\u0E49\u0E2D\u0E07\u0E17\u0E33\u0E07\u0E32\u0E19\u0E17\u0E35\u0E48\u0E04\u0E38\u0E13\u0E44\u0E14\u0E49\u0E23\u0E31\u0E1A\u0E2D\u0E19\u0E38\u0E0D\u0E32\u0E15")),
-            react_1.default.createElement("div", { className: "p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-400/30 flex flex-wrap items-center justify-between gap-3 min-w-0 overflow-hidden" },
-                react_1.default.createElement("div", { className: "flex items-center gap-3 min-w-0 flex-1" },
-                    react_1.default.createElement("div", { className: "w-10 h-10 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center justify-center shrink-0" }, currentUser.email.slice(0, 2).toUpperCase()),
-                    react_1.default.createElement("div", { className: "min-w-0 flex-1" },
-                        react_1.default.createElement("div", { className: "text-xs font-bold text-emerald-800 dark:text-emerald-300 truncate" }, isEmailLoggedIn
-                            ? 'อีเมลที่ล็อกอินอยู่ในระบบ (Logged-in E-mail):'
-                            : 'กรุณากรอกอีเมลด้านล่างเพื่อเข้าสู่ระบบ:'),
-                        react_1.default.createElement("div", { className: "text-sm font-extrabold font-mono text-emerald-700 dark:text-emerald-400 truncate" }, isEmailLoggedIn ? currentUser.email : 'ยังไม่ได้ล็อกอินด้วยอีเมล'))),
-                react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2 min-w-0" },
-                    isEmailLoggedIn && activeWorkspace && (react_1.default.createElement("span", { className: "px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-400/50 text-xs font-bold truncate max-w-full" },
-                        "\u0E2B\u0E49\u0E2D\u0E07\u0E1B\u0E31\u0E08\u0E08\u0E38\u0E1A\u0E31\u0E19: ",
-                        react_1.default.createElement("strong", null, activeWorkspace.name),
-                        " (",
-                        activeWorkspace.workspace_code,
-                        ") \u00B7 \u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C:",
-                        ' ',
-                        react_1.default.createElement("strong", { className: "text-emerald-600 dark:text-emerald-400" }, activeWorkspace.current_user_role))),
-                    isEmailLoggedIn && (react_1.default.createElement(react_1.default.Fragment, null,
-                        react_1.default.createElement("button", { type: "button", onClick: onGoToWorkspaces, className: "px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer inline-flex items-center gap-1.5 shrink-0" },
-                            "\u0E44\u0E1B\u0E17\u0E35\u0E48\u0E2B\u0E19\u0E49\u0E32 Workspace Management ",
-                            react_1.default.createElement(lucide_react_1.ArrowRight, { className: "w-3.5 h-3.5" })),
-                        onLogoutEmail && (react_1.default.createElement("button", { type: "button", onClick: onLogoutEmail, className: "px-3.5 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 dark:bg-rose-500/20 dark:hover:bg-rose-500/30 text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-400/40 text-xs font-extrabold cursor-pointer shrink-0" }, "\u0E2D\u0E2D\u0E01\u0E08\u0E32\u0E01\u0E23\u0E30\u0E1A\u0E1A / \u0E40\u0E1B\u0E25\u0E35\u0E48\u0E22\u0E19\u0E2D\u0E35\u0E40\u0E21\u0E25"))))))),
-        feedback && (react_1.default.createElement("div", { className: `p-4 rounded-2xl border text-sm font-bold flex items-center gap-2.5 ${feedback.type === 'success'
-                ? 'bg-emerald-100 border-emerald-300 text-emerald-900 dark:bg-emerald-500/20 dark:border-emerald-400/40 dark:text-emerald-200'
-                : 'bg-rose-100 border-rose-300 text-rose-900 dark:bg-rose-500/20 dark:border-rose-400/40 dark:text-rose-200'}` },
-            feedback.type === 'success' ? (react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-5 h-5 shrink-0" })) : (react_1.default.createElement(lucide_react_1.AlertTriangle, { className: "w-5 h-5 shrink-0" })),
-            react_1.default.createElement("span", null, feedback.text))),
-        react_1.default.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-12 gap-5" },
-            react_1.default.createElement("div", { className: "lg:col-span-6 sylva-glass-card rounded-[26px] p-6 space-y-5" },
-                react_1.default.createElement("h3", { className: "text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2 border-b border-slate-200 dark:border-slate-700/80 pb-3" },
-                    react_1.default.createElement(lucide_react_1.ShieldCheck, { className: "w-5 h-5 text-emerald-600 dark:text-emerald-400" }),
-                    "1. \u0E22\u0E37\u0E19\u0E22\u0E31\u0E19\u0E15\u0E31\u0E27\u0E15\u0E19\u0E14\u0E49\u0E27\u0E22\u0E2D\u0E35\u0E40\u0E21\u0E25 (Passwordless Email Access)"),
-                react_1.default.createElement("div", { className: "space-y-2" },
-                    react_1.default.createElement("div", { className: "text-xs font-bold text-slate-600 dark:text-slate-300" }, "\u0E2A\u0E25\u0E31\u0E1A\u0E15\u0E31\u0E27\u0E15\u0E19\u0E14\u0E48\u0E27\u0E19\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E17\u0E14\u0E2A\u0E2D\u0E1A\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C 3 \u0E23\u0E30\u0E14\u0E31\u0E1A\u0E43\u0E19\u0E2B\u0E49\u0E2D\u0E07 `SNT-WS-001` (1-Click Role Demo):"),
-                    react_1.default.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-2.5" }, [
-                        {
-                            email: 'owner@sentinelai.soc',
-                            name: 'Somchai (Workspace Owner)',
-                            roleBadge: 'OWNER (เจ้าของห้อง)',
-                            color: 'border-emerald-500/50 bg-emerald-500/10',
-                        },
-                        {
-                            email: 'analyst@sentinelai.soc',
-                            name: 'Nattapong (Tier-2 Analyst)',
-                            roleBadge: 'ANALYST (ผู้วิเคราะห์)',
-                            color: 'border-sky-500/50 bg-sky-500/10',
-                        },
-                        {
-                            email: 'viewer@sentinelai.soc',
-                            name: 'Kitti (SOC Auditor / Viewer)',
-                            roleBadge: 'VIEWER (ดูอย่างเดียว)',
-                            color: 'border-amber-500/50 bg-amber-500/10',
-                        },
-                    ].map((preset) => {
-                        const isCurrent = currentUser.email.toLowerCase() === preset.email.toLowerCase();
-                        return (react_1.default.createElement("button", { key: preset.email, type: "button", onClick: async () => {
-                                setEmailInput(preset.email);
-                                const res = await (0, api_1.verifyPasswordlessEmail)({
-                                    email: preset.email,
-                                });
-                                onUserVerified(res.user);
-                                setFeedback({
-                                    type: 'success',
-                                    text: `เข้าสู่ระบบด้วยอีเมล ${preset.email} (${preset.roleBadge}) สำเร็จ`,
-                                });
-                            }, className: `p-3 rounded-2xl border text-left transition cursor-pointer ${isCurrent
-                                ? 'ring-2 ring-emerald-500 ' + preset.color
-                                : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-900/90 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700'}` },
-                            react_1.default.createElement("div", { className: "text-[11px] font-extrabold text-emerald-700 dark:text-emerald-400" }, preset.roleBadge),
-                            react_1.default.createElement("div", { className: "text-xs font-bold text-slate-900 dark:text-white truncate mt-0.5" }, preset.name),
-                            react_1.default.createElement("div", { className: "text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate" }, preset.email)));
-                    }))),
-                react_1.default.createElement("form", { onSubmit: handleVerifyEmail, className: "space-y-3.5 pt-2 border-t border-slate-200 dark:border-slate-700/80" },
-                    react_1.default.createElement("div", null,
-                        react_1.default.createElement("label", { className: "block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1" }, "\u0E40\u0E02\u0E49\u0E32\u0E2A\u0E39\u0E48\u0E23\u0E30\u0E1A\u0E1A\u0E14\u0E49\u0E27\u0E22\u0E2D\u0E35\u0E40\u0E21\u0E25\u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19 (E-mail Only Login)"),
-                        react_1.default.createElement("input", { type: "email", required: true, value: emailInput, onChange: (e) => setEmailInput(e.target.value), placeholder: "\u0E01\u0E23\u0E2D\u0E01\u0E2D\u0E35\u0E40\u0E21\u0E25\u0E02\u0E2D\u0E07\u0E04\u0E38\u0E13 \u0E40\u0E0A\u0E48\u0E19 owner@sentinelai.soc", className: "w-full px-3.5 py-2.5 rounded-xl text-sm font-mono font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500" })),
-                    react_1.default.createElement("button", { type: "submit", disabled: loading, className: "w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold shadow-md shadow-emerald-600/20 transition cursor-pointer" }, loading ? 'กำลังเข้าสู่ระบบด้วยอีเมล...' : 'เข้าสู่ระบบด้วยอีเมล (Login with E-mail)'))),
-            react_1.default.createElement("div", { className: "lg:col-span-6 sylva-glass-card rounded-[26px] p-6 space-y-5" },
-                react_1.default.createElement("h3", { className: "text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2 border-b border-slate-200 dark:border-slate-700/80 pb-3" },
-                    react_1.default.createElement(lucide_react_1.Link2, { className: "w-5 h-5 text-sky-600 dark:text-sky-400" }),
-                    "2. \u0E40\u0E02\u0E49\u0E32\u0E23\u0E48\u0E27\u0E21\u0E2B\u0E49\u0E2D\u0E07\u0E17\u0E33\u0E07\u0E32\u0E19 (\u0E01\u0E14\u0E23\u0E31\u0E1A\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D\u0E17\u0E35\u0E48\u0E2A\u0E48\u0E07\u0E16\u0E36\u0E07\u0E04\u0E38\u0E13 \u0E2B\u0E23\u0E37\u0E2D\u0E01\u0E23\u0E2D\u0E01\u0E23\u0E2B\u0E31\u0E2A\u0E40\u0E02\u0E49\u0E32\u0E2B\u0E49\u0E2D\u0E07)"),
-                myInvites.length > 0 && (react_1.default.createElement("div", { className: "p-4 rounded-2xl bg-sky-50 dark:bg-sky-500/15 border border-sky-300 dark:border-sky-400/40 space-y-2.5" },
-                    react_1.default.createElement("div", { className: "text-xs font-extrabold text-sky-900 dark:text-sky-200 flex items-center gap-1.5" },
-                        react_1.default.createElement(lucide_react_1.MailOpen, { className: "w-4 h-4 text-sky-600 dark:text-sky-400" }),
-                        "\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D\u0E40\u0E02\u0E49\u0E32\u0E2B\u0E49\u0E2D\u0E07\u0E17\u0E35\u0E48\u0E2A\u0E48\u0E07\u0E16\u0E36\u0E07 ",
-                        currentUser.email,
-                        " (",
-                        myInvites.length,
-                        " \u0E23\u0E32\u0E22\u0E01\u0E32\u0E23):"),
-                    myInvites.map((inv) => (react_1.default.createElement("div", { key: inv.id, className: "p-3 rounded-xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-500/30 flex flex-wrap items-center justify-between gap-2" },
-                        react_1.default.createElement("div", { className: "text-xs" },
-                            react_1.default.createElement("div", { className: "font-extrabold text-slate-900 dark:text-white" },
-                                inv.workspace_code,
-                                " \u2014 ",
-                                inv.workspace_name),
-                            react_1.default.createElement("div", { className: "text-slate-500 dark:text-slate-400" },
-                                "\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C: ",
-                                react_1.default.createElement("strong", { className: "text-emerald-600 dark:text-emerald-400" }, inv.role),
-                                " \u00B7 \u0E23\u0E2B\u0E31\u0E2A\u0E40\u0E02\u0E49\u0E32\u0E2B\u0E49\u0E2D\u0E07:",
-                                ' ',
-                                react_1.default.createElement("code", { className: "font-mono font-bold" }, inv.invite_code))),
-                        react_1.default.createElement("button", { type: "button", disabled: loading, onClick: async () => {
-                                try {
-                                    setLoading(true);
-                                    const res = await (0, api_1.acceptWorkspaceInvitation)({
-                                        token: inv.token,
-                                        email: currentUser.email,
-                                        display_name: currentUser.display_name,
-                                    });
-                                    await loadMyInvites();
-                                    onInvitationAccepted(res.workspace_id, res.user);
-                                }
-                                catch (err) {
-                                    setFeedback({
-                                        type: 'error',
-                                        text: err instanceof Error ? err.message : 'ไม่สามารถเข้าร่วมห้องได้',
-                                    });
-                                }
-                                finally {
-                                    setLoading(false);
-                                }
-                            }, className: "px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer" }, "\u0E01\u0E14\u0E23\u0E31\u0E1A\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D\u0E40\u0E02\u0E49\u0E32\u0E2B\u0E49\u0E2D\u0E07\u0E19\u0E35\u0E49")))))),
-                react_1.default.createElement("p", { className: "text-xs font-medium text-slate-600 dark:text-slate-300 leading-relaxed" },
-                    "\u0E40\u0E21\u0E37\u0E48\u0E2D\u0E40\u0E08\u0E49\u0E32\u0E02\u0E2D\u0E07\u0E2B\u0E49\u0E2D\u0E07 (Owner) \u0E2A\u0E23\u0E49\u0E32\u0E07\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D\u0E43\u0E19\u0E2B\u0E19\u0E49\u0E32 ",
-                    react_1.default.createElement("strong", null, "Invitation Management"),
-                    " \u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01\u0E2A\u0E32\u0E21\u0E32\u0E23\u0E16\u0E19\u0E33\u0E25\u0E34\u0E07\u0E01\u0E4C\u0E2B\u0E23\u0E37\u0E2D\u0E23\u0E2B\u0E31\u0E2A Token \u0E21\u0E32\u0E27\u0E32\u0E07\u0E17\u0E35\u0E48\u0E19\u0E35\u0E48\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E22\u0E37\u0E19\u0E22\u0E31\u0E19\u0E2D\u0E35\u0E40\u0E21\u0E25\u0E41\u0E25\u0E30\u0E40\u0E02\u0E49\u0E32\u0E23\u0E48\u0E27\u0E21\u0E2B\u0E49\u0E2D\u0E07\u0E15\u0E32\u0E21\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C\u0E17\u0E35\u0E48\u0E01\u0E33\u0E2B\u0E19\u0E14 (`Owner` / `Analyst` / `Viewer`) \u0E42\u0E14\u0E22\u0E25\u0E34\u0E07\u0E01\u0E4C\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D\u0E43\u0E0A\u0E49\u0E44\u0E14\u0E49\u0E04\u0E23\u0E31\u0E49\u0E07\u0E40\u0E14\u0E35\u0E22\u0E27\u0E41\u0E25\u0E30\u0E21\u0E35\u0E27\u0E31\u0E19\u0E2B\u0E21\u0E14\u0E2D\u0E32\u0E22\u0E38"),
-                react_1.default.createElement("form", { onSubmit: handleAcceptInvite, className: "space-y-3.5" },
-                    react_1.default.createElement("div", null,
-                        react_1.default.createElement("label", { className: "block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1" }, "\u0E25\u0E34\u0E07\u0E01\u0E4C\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D \u0E2B\u0E23\u0E37\u0E2D \u0E23\u0E2B\u0E31\u0E2A\u0E40\u0E0A\u0E34\u0E0D\u0E40\u0E02\u0E49\u0E32\u0E2B\u0E49\u0E2D\u0E07 (Join Code)"),
-                        react_1.default.createElement("input", { type: "text", required: true, value: inviteToken, onChange: (e) => setInviteToken(e.target.value), placeholder: "\u0E27\u0E32\u0E07\u0E25\u0E34\u0E07\u0E01\u0E4C\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D \u0E2B\u0E23\u0E37\u0E2D\u0E01\u0E23\u0E2D\u0E01\u0E23\u0E2B\u0E31\u0E2A\u0E40\u0E0A\u0E34\u0E0D\u0E17\u0E35\u0E48\u0E44\u0E14\u0E49\u0E23\u0E31\u0E1A\u0E08\u0E32\u0E01\u0E40\u0E08\u0E49\u0E32\u0E02\u0E2D\u0E07\u0E2B\u0E49\u0E2D\u0E07...", className: "w-full px-3.5 py-2.5 rounded-xl text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-sky-500" })),
-                    react_1.default.createElement("div", null,
-                        react_1.default.createElement("label", { className: "block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1" },
-                            "\u0E2D\u0E35\u0E40\u0E21\u0E25\u0E1C\u0E39\u0E49\u0E23\u0E31\u0E1A\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D (\u0E40\u0E27\u0E49\u0E19\u0E27\u0E48\u0E32\u0E07\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E43\u0E0A\u0E49\u0E2D\u0E35\u0E40\u0E21\u0E25\u0E17\u0E35\u0E48\u0E25\u0E47\u0E2D\u0E01\u0E2D\u0E34\u0E19\u0E2D\u0E22\u0E39\u0E48: ",
-                            currentUser.email,
-                            ")"),
-                        react_1.default.createElement("input", { type: "email", value: joinEmail, onChange: (e) => setJoinEmail(e.target.value), placeholder: "\u0E01\u0E23\u0E2D\u0E01\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E2D\u0E35\u0E40\u0E21\u0E25 \u0E40\u0E0A\u0E48\u0E19 analyst@sentinelai.soc", className: "w-full px-3.5 py-2.5 rounded-xl text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none" })),
-                    react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2.5" },
-                        react_1.default.createElement("button", { type: "submit", disabled: loading || !inviteToken.trim(), className: "flex-1 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-sm font-extrabold shadow-md shadow-sky-600/20 transition cursor-pointer" },
-                            react_1.default.createElement(lucide_react_1.KeyRound, { className: "w-4 h-4 inline mr-1.5" }),
-                            "\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E23\u0E2B\u0E31\u0E2A\u0E40\u0E0A\u0E34\u0E0D\u0E41\u0E25\u0E30\u0E40\u0E02\u0E49\u0E32\u0E23\u0E48\u0E27\u0E21 Workspace"))),
-                react_1.default.createElement("div", { className: "pt-3 border-t border-slate-200 dark:border-slate-700/80 space-y-2" },
-                    react_1.default.createElement("div", { className: "text-xs font-extrabold uppercase text-slate-600 dark:text-slate-300 flex items-center gap-1.5" },
-                        react_1.default.createElement(lucide_react_1.Users, { className: "w-4 h-4 text-emerald-600 dark:text-emerald-400" }),
-                        "\u0E15\u0E32\u0E23\u0E32\u0E07\u0E40\u0E1B\u0E23\u0E35\u0E22\u0E1A\u0E40\u0E17\u0E35\u0E22\u0E1A\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01\u0E17\u0E31\u0E49\u0E07 3 \u0E23\u0E30\u0E14\u0E31\u0E1A (RBAC Permission Matrix)"),
-                    react_1.default.createElement("div", { className: "overflow-x-auto" },
-                        react_1.default.createElement("table", { className: "w-full text-left border-collapse text-xs" },
-                            react_1.default.createElement("thead", null,
-                                react_1.default.createElement("tr", { className: "bg-slate-100 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 font-bold" },
-                                    react_1.default.createElement("th", { className: "py-2 px-2.5" }, "\u0E04\u0E27\u0E32\u0E21\u0E2A\u0E32\u0E21\u0E32\u0E23\u0E16"),
-                                    react_1.default.createElement("th", { className: "py-2 px-2.5 text-center text-emerald-700 dark:text-emerald-400" }, "Owner"),
-                                    react_1.default.createElement("th", { className: "py-2 px-2.5 text-center text-sky-700 dark:text-sky-400" }, "Analyst"),
-                                    react_1.default.createElement("th", { className: "py-2 px-2.5 text-center text-amber-700 dark:text-amber-400" }, "Viewer"))),
-                            react_1.default.createElement("tbody", { className: "divide-y divide-slate-200 dark:divide-slate-700/60 font-medium" }, [
-                                ['ดู Dashboard & Security Alerts', '✓', '✓', '✓'],
-                                ['นำเข้า Alert (JSON / CSV) & ใช้ AI Analysis', '✓', '✓', '–'],
-                                ['อนุมัติ / ปฏิเสธ Alert & ดู Audit Logs', '✓', '✓', '–'],
-                                ['เชิญสมาชิก / จัดการสมาชิก / ลบ Workspace', '✓', '–', '–'],
-                            ].map(([cap, o, a, v]) => (react_1.default.createElement("tr", { key: cap },
-                                react_1.default.createElement("td", { className: "py-2 px-2.5 text-slate-800 dark:text-slate-200" }, cap),
-                                react_1.default.createElement("td", { className: "py-2 px-2.5 text-center font-bold text-emerald-600 dark:text-emerald-400" }, o),
-                                react_1.default.createElement("td", { className: "py-2 px-2.5 text-center font-bold text-sky-600 dark:text-sky-400" }, a),
-                                react_1.default.createElement("td", { className: "py-2 px-2.5 text-center font-bold text-amber-600 dark:text-amber-400" }, v))))))))))));
-};
-exports.AccessVerifyEmailPage = AccessVerifyEmailPage;
-
-});
-defineMod("./pages/AlertDetailModal", function(module, exports, require) {
-"use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || function (mod) {
-    if (mod && mod.__esModule) return mod;
-    var result = {};
-    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
-    __setModuleDefault(result, mod);
-    return result;
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.AlertDetailModal = void 0;
-const react_1 = __importStar(require("react"));
-const lucide_react_1 = require("lucide-react");
-const SeverityBadge_1 = require("../components/SeverityBadge");
-const api_1 = require("../services/api");
-const AlertDetailModal = ({ alert, onClose, onUpdated }) => {
-    const [analystName, setAnalystName] = (0, react_1.useState)('กิตติพงศ์ (SOC Analyst Tier-2)');
-    const [action, setAction] = (0, react_1.useState)('APPROVE');
-    const [comment, setComment] = (0, react_1.useState)('');
-    const [submitting, setSubmitting] = (0, react_1.useState)(false);
-    const [error, setError] = (0, react_1.useState)(null);
-    const [report, setReport] = (0, react_1.useState)(null);
-    const [loadingReport, setLoadingReport] = (0, react_1.useState)(false);
-    const [copied, setCopied] = (0, react_1.useState)(false);
-    if (!alert || !alert.analysis)
-        return null;
-    const an = alert.analysis;
-    const handleDecisionSubmit = async (e) => {
-        e.preventDefault();
-        setError(null);
-        if (!comment.trim() || comment.trim().length < 3) {
-            setError('กรุณาระบุเหตุผลประกอบการตัดสินใจอย่างน้อย 3 ตัวอักษร เพื่อบันทึกใน Audit Trail');
-            return;
-        }
-        try {
-            setSubmitting(true);
-            const updated = await (0, api_1.submitAnalystDecision)(alert.id, {
-                analyst_name: analystName,
-                action,
-                comment,
-            });
-            setComment('');
-            onUpdated(updated);
-        }
-        catch (err) {
-            setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการบันทึกผล');
-        }
-        finally {
-            setSubmitting(false);
-        }
-    };
-    const handleGenerateReport = async () => {
-        try {
-            setLoadingReport(true);
-            const rep = await (0, api_1.fetchIncidentReport)(alert.id);
-            setReport(rep);
-        }
-        catch (err) {
-            setError(err instanceof Error ? err.message : 'ไม่สามารถสร้างรายงานได้');
-        }
-        finally {
-            setLoadingReport(false);
-        }
-    };
-    const handleDownloadReport = () => {
-        if (!report)
-            return;
-        const blob = new Blob([report.markdown], { type: 'text/markdown;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${alert.alert_code}-Incident-Report.md`;
-        a.click();
-        URL.revokeObjectURL(url);
-    };
-    const handleCopyReport = () => {
-        if (!report)
-            return;
-        navigator.clipboard.writeText(report.markdown);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-    };
-    return (react_1.default.createElement("div", { className: "fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto" },
-        react_1.default.createElement("div", { className: "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-6xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100" },
-            react_1.default.createElement("div", { className: "px-6 py-4 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4" },
-                react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-3" },
-                    react_1.default.createElement("span", { className: "font-mono text-sm font-bold px-3 py-1 rounded-lg bg-emerald-600 text-white" }, alert.alert_code),
-                    react_1.default.createElement(SeverityBadge_1.SeverityBadge, { severity: an.severity }),
-                    react_1.default.createElement(SeverityBadge_1.StatusBadge, { status: alert.status }),
-                    react_1.default.createElement("span", { className: "text-xs text-slate-600 dark:text-slate-300 font-mono" },
-                        "Source: ",
-                        alert.source,
-                        " | Rule #",
-                        alert.rule_id,
-                        " (Level ",
-                        alert.rule_level,
-                        ") | \u0E0B\u0E49\u0E33: ",
-                        alert.occurrence_count,
-                        " \u0E04\u0E23\u0E31\u0E49\u0E07"),
-                    react_1.default.createElement("span", { className: `px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${/^(openai|gemini|ollama):/i.test(an.ai_provider || '')
-                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200'
-                            : 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-500/20 dark:text-amber-200'}` }, /^(openai|gemini|ollama):/i.test(an.ai_provider || '')
-                        ? `Live LLM (${an.ai_provider})`
-                        : `Fallback Engine (Non-LLM: ${an.ai_provider})`)),
-                react_1.default.createElement("div", { className: "flex items-center gap-2" },
-                    react_1.default.createElement("button", { onClick: handleGenerateReport, disabled: loadingReport, className: "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer" },
-                        react_1.default.createElement(lucide_react_1.FileText, { className: "w-4 h-4" }),
-                        loadingReport ? 'กำลังสร้าง Report...' : 'สร้าง Incident Report'),
-                    react_1.default.createElement("button", { onClick: onClose, className: "p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 transition cursor-pointer" },
-                        react_1.default.createElement(lucide_react_1.X, { className: "w-5 h-5" })))),
-            react_1.default.createElement("div", { className: "p-6 overflow-y-auto space-y-6" },
-                report && (react_1.default.createElement("div", { className: "bg-slate-50 dark:bg-slate-950 border border-emerald-500/40 rounded-xl p-4 space-y-3" },
-                    react_1.default.createElement("div", { className: "flex items-center justify-between" },
-                        react_1.default.createElement("h4", { className: "text-sm font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-2" },
-                            react_1.default.createElement(lucide_react_1.FileText, { className: "w-4 h-4" }),
-                            "\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E2D\u0E38\u0E1A\u0E31\u0E15\u0E34\u0E01\u0E32\u0E23\u0E13\u0E4C (Incident Triage Report \u2014 ",
-                            report.alert_code,
-                            ")"),
-                        react_1.default.createElement("div", { className: "flex items-center gap-2" },
-                            react_1.default.createElement("button", { onClick: handleCopyReport, className: "inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer" },
-                                copied ? react_1.default.createElement(lucide_react_1.Check, { className: "w-3.5 h-3.5 text-emerald-600" }) : react_1.default.createElement(lucide_react_1.Copy, { className: "w-3.5 h-3.5" }),
-                                copied ? 'คัดลอกแล้ว' : 'คัดลอก Markdown'),
-                            react_1.default.createElement("button", { onClick: handleDownloadReport, className: "inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white cursor-pointer" },
-                                react_1.default.createElement(lucide_react_1.Download, { className: "w-3.5 h-3.5" }),
-                                "\u0E14\u0E32\u0E27\u0E19\u0E4C\u0E42\u0E2B\u0E25\u0E14 .MD"),
-                            react_1.default.createElement("button", { onClick: () => setReport(null), className: "text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white px-2" }, "\u0E0B\u0E48\u0E2D\u0E19"))),
-                    react_1.default.createElement("pre", { className: "text-xs font-mono text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 p-4 rounded-lg border border-slate-200 dark:border-slate-800 overflow-x-auto whitespace-pre-wrap max-h-72" }, report.markdown))),
-                react_1.default.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-3 gap-5" },
-                    react_1.default.createElement("div", { className: "lg:col-span-2 bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4" },
-                        react_1.default.createElement("div", { className: "flex items-center justify-between" },
-                            react_1.default.createElement("span", { className: "text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5" },
-                                react_1.default.createElement(lucide_react_1.BrainCircuit, { className: "w-4 h-4" }),
-                                "\u0E04\u0E33\u0E16\u0E32\u0E21\u0E17\u0E35\u0E48 1: \u0E40\u0E01\u0E34\u0E14\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E2D\u0E30\u0E44\u0E23\u0E02\u0E36\u0E49\u0E19? (AI Incident Summary)"),
-                            react_1.default.createElement("span", { className: "text-[11px] font-mono text-slate-500 dark:text-slate-400" },
-                                "Engine: ",
-                                an.ai_provider,
-                                " (",
-                                an.analysis_duration_ms,
-                                " ms)")),
-                        react_1.default.createElement("p", { className: "text-sm text-slate-900 dark:text-white leading-relaxed font-semibold" }, an.ai_summary),
-                        react_1.default.createElement("div", { className: "pt-3 border-t border-slate-200 dark:border-slate-800" },
-                            react_1.default.createElement("h4", { className: "text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5" }, "\u0E01\u0E32\u0E23\u0E27\u0E34\u0E40\u0E04\u0E23\u0E32\u0E30\u0E2B\u0E4C\u0E1E\u0E24\u0E15\u0E34\u0E01\u0E23\u0E23\u0E21\u0E40\u0E0A\u0E34\u0E07\u0E40\u0E17\u0E04\u0E19\u0E34\u0E04 (Behavioral Analysis):"),
-                            react_1.default.createElement("p", { className: "text-xs text-slate-800 dark:text-slate-200 leading-relaxed bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800" }, an.behavior_analysis)),
-                        react_1.default.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2" },
-                            react_1.default.createElement("div", { className: "bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800" },
-                                react_1.default.createElement("span", { className: "text-[10px] text-slate-500 dark:text-slate-400 block" }, "Target Host"),
-                                react_1.default.createElement("span", { className: "text-xs font-mono text-slate-900 dark:text-white font-bold" }, alert.hostname)),
-                            react_1.default.createElement("div", { className: "bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800" },
-                                react_1.default.createElement("span", { className: "text-[10px] text-slate-500 dark:text-slate-400 block" }, "Source IP"),
-                                react_1.default.createElement("span", { className: "text-xs font-mono text-emerald-700 dark:text-emerald-400 font-bold" }, alert.src_ip || 'N/A')),
-                            react_1.default.createElement("div", { className: "bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800" },
-                                react_1.default.createElement("span", { className: "text-[10px] text-slate-500 dark:text-slate-400 block" }, "Destination IP"),
-                                react_1.default.createElement("span", { className: "text-xs font-mono text-slate-900 dark:text-slate-200 font-semibold" }, alert.dst_ip || 'N/A')),
-                            react_1.default.createElement("div", { className: "bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800" },
-                                react_1.default.createElement("span", { className: "text-[10px] text-slate-500 dark:text-slate-400 block" }, "User Account"),
-                                react_1.default.createElement("span", { className: "text-xs font-mono text-amber-700 dark:text-amber-300 font-bold" }, alert.username || 'N/A')))),
-                    react_1.default.createElement("div", { className: "bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between space-y-4" },
-                        react_1.default.createElement("div", null,
-                            react_1.default.createElement("span", { className: "text-xs font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400 flex items-center gap-1.5" },
-                                react_1.default.createElement(lucide_react_1.ShieldAlert, { className: "w-4 h-4" }),
-                                "\u0E04\u0E33\u0E16\u0E32\u0E21\u0E17\u0E35\u0E48 2 & 3: \u0E23\u0E30\u0E14\u0E31\u0E1A\u0E04\u0E27\u0E32\u0E21\u0E40\u0E2A\u0E35\u0E48\u0E22\u0E07\u0E41\u0E25\u0E30\u0E40\u0E2B\u0E15\u0E38\u0E1C\u0E25"),
-                            react_1.default.createElement("div", { className: "mt-3 flex items-center justify-between bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800" },
-                                react_1.default.createElement("div", null,
-                                    react_1.default.createElement("div", { className: "text-xs text-slate-500 dark:text-slate-400" }, "SentinelAI Internal Risk Score (Rule Engine)"),
-                                    react_1.default.createElement("div", { className: "text-3xl font-extrabold text-slate-900 dark:text-white mt-0.5" },
-                                        an.risk_score,
-                                        " ",
-                                        react_1.default.createElement("span", { className: "text-sm font-normal text-slate-500" }, "/ 100"))),
-                                react_1.default.createElement(SeverityBadge_1.SeverityBadge, { severity: an.severity })),
-                            react_1.default.createElement("div", { className: "mt-3 space-y-2" },
-                                react_1.default.createElement("p", { className: "text-xs font-bold text-slate-700 dark:text-slate-300" }, "\u0E40\u0E01\u0E13\u0E11\u0E4C\u0E01\u0E32\u0E23\u0E43\u0E2B\u0E49\u0E04\u0E30\u0E41\u0E19\u0E19\u0E08\u0E32\u0E01 Rule Engine:"),
-                                an.scoring_breakdown.map((b, idx) => (react_1.default.createElement("div", { key: idx, className: "text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5" },
-                                    react_1.default.createElement("div", { className: "flex items-center justify-between font-bold text-slate-900 dark:text-slate-100" },
-                                        react_1.default.createElement("span", null, b.factor),
-                                        react_1.default.createElement("span", { className: `font-mono ${b.points >= 0
-                                                ? 'text-amber-700 dark:text-amber-400'
-                                                : 'text-emerald-700 dark:text-emerald-400'}` },
-                                            b.points >= 0 ? `+${b.points}` : b.points,
-                                            " pts")),
-                                    react_1.default.createElement("p", { className: "text-[11px] text-slate-600 dark:text-slate-400 mt-0.5" }, b.reason)))))),
-                        react_1.default.createElement("div", { className: "text-[11px] text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800" },
-                            react_1.default.createElement("strong", { className: "text-slate-900 dark:text-white" }, "\u0E2A\u0E23\u0E38\u0E1B\u0E40\u0E2B\u0E15\u0E38\u0E1C\u0E25:"),
-                            " ",
-                            an.risk_justification))),
-                react_1.default.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-2 gap-5" },
-                    react_1.default.createElement("div", { className: "bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3" },
-                        react_1.default.createElement("span", { className: "text-xs font-bold uppercase tracking-wider text-purple-700 dark:text-purple-400 flex items-center gap-1.5" },
-                            react_1.default.createElement(lucide_react_1.Crosshair, { className: "w-4 h-4" }),
-                            "\u0E04\u0E33\u0E16\u0E32\u0E21\u0E17\u0E35\u0E48 4: \u0E40\u0E01\u0E35\u0E48\u0E22\u0E27\u0E02\u0E49\u0E2D\u0E07\u0E01\u0E31\u0E1A MITRE ATT&CK \u0E40\u0E17\u0E04\u0E19\u0E34\u0E04\u0E43\u0E14?"),
-                        react_1.default.createElement("div", { className: "space-y-2.5" }, an.mitre_mapping.map((m) => (react_1.default.createElement("div", { key: m.technique_id, className: "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 space-y-1.5" },
-                            react_1.default.createElement("div", { className: "flex items-center justify-between gap-2" },
-                                react_1.default.createElement("div", { className: "flex items-center gap-2" },
-                                    react_1.default.createElement("span", { className: "px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/30 font-mono text-xs font-bold" }, m.technique_id),
-                                    react_1.default.createElement("span", { className: "text-xs font-bold text-slate-900 dark:text-white" }, m.name)),
-                                react_1.default.createElement("a", { href: m.url, target: "_blank", rel: "noreferrer", className: "text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-1" },
-                                    "STIX Docs ",
-                                    react_1.default.createElement(lucide_react_1.ExternalLink, { className: "w-3 h-3" }))),
-                            react_1.default.createElement("div", { className: "text-xs text-slate-600 dark:text-slate-400" },
-                                "Tactic: ",
-                                react_1.default.createElement("span", { className: "text-slate-900 dark:text-slate-200 font-semibold" }, m.tactic),
-                                " | Confidence:",
-                                ' ',
-                                react_1.default.createElement("span", { className: "text-emerald-700 dark:text-emerald-400 font-mono font-bold" }, m.confidence)),
-                            react_1.default.createElement("p", { className: "text-[11px] text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-950/80 px-2.5 py-1.5 rounded border border-slate-200 dark:border-slate-800" },
-                                "\u0E2B\u0E25\u0E31\u0E01\u0E10\u0E32\u0E19\u0E17\u0E35\u0E48\u0E1E\u0E1A: ",
-                                m.evidence)))))),
-                    react_1.default.createElement("div", { className: "bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3" },
-                        react_1.default.createElement("span", { className: "text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400 flex items-center gap-1.5" },
-                            react_1.default.createElement(lucide_react_1.Globe, { className: "w-4 h-4" }),
-                            "Module 2: \u0E1C\u0E25\u0E01\u0E32\u0E23\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A IOC (IP / Domain / File Hash)"),
-                        react_1.default.createElement("div", { className: "space-y-2.5" }, an.ioc_results.length > 0 ? (an.ioc_results.map((ioc, idx) => (react_1.default.createElement("div", { key: idx, className: "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 space-y-1.5" },
-                            react_1.default.createElement("div", { className: "flex items-center justify-between gap-2" },
-                                react_1.default.createElement("div", { className: "flex items-center gap-2 min-w-0" },
-                                    react_1.default.createElement("span", { className: "uppercase text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700" }, ioc.indicator_type),
-                                    react_1.default.createElement("span", { className: "font-mono text-xs text-slate-900 dark:text-white font-bold truncate" }, ioc.value)),
-                                react_1.default.createElement("span", { className: `text-[11px] font-bold px-2 py-0.5 rounded border ${ioc.reputation === 'MALICIOUS'
-                                        ? 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/30'
-                                        : ioc.reputation === 'SUSPICIOUS'
-                                            ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30'
-                                            : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'}` },
-                                    ioc.reputation,
-                                    " (",
-                                    ioc.confidence_score,
-                                    "%)")),
-                            react_1.default.createElement("p", { className: "text-xs text-slate-700 dark:text-slate-300" }, ioc.details),
-                            react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400" },
-                                react_1.default.createElement("span", null,
-                                    "Source: ",
-                                    ioc.source),
-                                react_1.default.createElement("div", { className: "flex flex-wrap gap-1" }, ioc.tags.map((t) => (react_1.default.createElement("span", { key: t, className: "px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-950 text-emerald-700 dark:text-emerald-300 border border-slate-200 dark:border-slate-800 font-mono text-[10px]" },
-                                    "#",
-                                    t))))))))) : (react_1.default.createElement("div", { className: "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3.5 text-xs text-slate-700 dark:text-slate-300 space-y-1" },
-                            react_1.default.createElement("div", { className: "font-bold text-slate-900 dark:text-white" }, "No IOC indicators were provided in the source alert. External IOC validation was not performed."),
-                            react_1.default.createElement("div", { className: "text-[11px] text-slate-500 dark:text-slate-400" }, "\u0E44\u0E21\u0E48\u0E1E\u0E1A\u0E15\u0E31\u0E27\u0E1A\u0E48\u0E07\u0E0A\u0E35\u0E49 IOC (IP / Domain / File Hash) \u0E43\u0E19 Alert \u0E15\u0E49\u0E19\u0E17\u0E32\u0E07 \u0E08\u0E36\u0E07\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49\u0E2A\u0E48\u0E07\u0E15\u0E23\u0E27\u0E08 Threat Intel \u0E20\u0E32\u0E22\u0E19\u0E2D\u0E01")))))),
-                react_1.default.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-2 gap-5" },
-                    react_1.default.createElement("div", { className: "bg-slate-50 dark:bg-slate-950/70 border border-emerald-500/40 rounded-xl p-5 space-y-3" },
-                        react_1.default.createElement("span", { className: "text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5" },
-                            react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-4 h-4" }),
-                            "\u0E04\u0E33\u0E16\u0E32\u0E21\u0E17\u0E35\u0E48 5: SOC Analyst \u0E04\u0E27\u0E23\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E2D\u0E30\u0E44\u0E23\u0E15\u0E48\u0E2D? (AI Recommendations)"),
-                        react_1.default.createElement("ul", { className: "space-y-2" }, an.recommendations.map((rec, i) => (react_1.default.createElement("li", { key: i, className: "text-xs font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 leading-relaxed" }, rec))))),
-                    react_1.default.createElement("div", { className: "bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3" },
-                        react_1.default.createElement("span", { className: "text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5" },
-                            react_1.default.createElement(lucide_react_1.FileCode2, { className: "w-4 h-4" }),
-                            "\u0E2B\u0E25\u0E31\u0E01\u0E10\u0E32\u0E19\u0E15\u0E49\u0E19\u0E17\u0E32\u0E07\u0E17\u0E35\u0E48\u0E41\u0E22\u0E01\u0E40\u0E01\u0E47\u0E1A (Immutable Source Evidence & Citations)"),
-                        react_1.default.createElement("div", { className: "space-y-1.5" }, an.evidence_citations.map((cit, i) => (react_1.default.createElement("div", { key: i, className: "text-[11px] font-mono text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded border border-slate-200 dark:border-slate-800" }, cit)))),
-                        react_1.default.createElement("div", null,
-                            react_1.default.createElement("span", { className: "text-[11px] font-semibold text-slate-600 dark:text-slate-400 block mb-1" }, "Raw Security Log:"),
-                            react_1.default.createElement("pre", { className: "text-xs font-mono text-emerald-300 bg-slate-950 p-3 rounded-lg border border-slate-800 overflow-x-auto whitespace-pre-wrap" }, alert.raw_log)))),
-                react_1.default.createElement("div", { className: "bg-slate-50 dark:bg-slate-950 border border-emerald-500/40 rounded-xl p-5 space-y-4" },
-                    react_1.default.createElement("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-2" },
-                        react_1.default.createElement("div", null,
-                            react_1.default.createElement("h3", { className: "text-sm font-bold text-slate-900 dark:text-white" }, "Module 6: Human-in-the-Loop Decision & Audit Trail"),
-                            react_1.default.createElement("p", { className: "text-xs text-slate-600 dark:text-slate-400" }, "AI \u0E17\u0E33\u0E2B\u0E19\u0E49\u0E32\u0E17\u0E35\u0E48\u0E40\u0E1B\u0E47\u0E19\u0E1C\u0E39\u0E49\u0E0A\u0E48\u0E27\u0E22\u0E27\u0E34\u0E40\u0E04\u0E23\u0E32\u0E30\u0E2B\u0E4C\u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19 \u0E01\u0E32\u0E23\u0E15\u0E31\u0E14\u0E2A\u0E34\u0E19\u0E43\u0E08\u0E02\u0E31\u0E49\u0E19\u0E2A\u0E38\u0E14\u0E17\u0E49\u0E32\u0E22\u0E15\u0E49\u0E2D\u0E07\u0E44\u0E14\u0E49\u0E23\u0E31\u0E1A\u0E01\u0E32\u0E23\u0E2D\u0E19\u0E38\u0E21\u0E31\u0E15\u0E34\u0E08\u0E32\u0E01 SOC Analyst \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E40\u0E2B\u0E15\u0E38\u0E1C\u0E25")),
-                        react_1.default.createElement(SeverityBadge_1.StatusBadge, { status: alert.status })),
-                    error && (react_1.default.createElement("div", { className: "p-3 rounded-lg bg-rose-100 dark:bg-rose-500/20 border border-rose-300 dark:border-rose-500/40 text-xs font-semibold text-rose-800 dark:text-rose-200" }, error)),
-                    react_1.default.createElement("form", { onSubmit: handleDecisionSubmit, className: "grid grid-cols-1 md:grid-cols-12 gap-4" },
-                        react_1.default.createElement("div", { className: "md:col-span-3" },
-                            react_1.default.createElement("label", { className: "block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1" }, "\u0E0A\u0E37\u0E48\u0E2D\u0E1C\u0E39\u0E49\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A (SOC Analyst)"),
-                            react_1.default.createElement("input", { type: "text", value: analystName, onChange: (e) => setAnalystName(e.target.value), className: "w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500", required: true })),
-                        react_1.default.createElement("div", { className: "md:col-span-4" },
-                            react_1.default.createElement("label", { className: "block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1" }, "\u0E01\u0E32\u0E23\u0E15\u0E31\u0E14\u0E2A\u0E34\u0E19\u0E43\u0E08 (Decision)"),
-                            react_1.default.createElement("div", { className: "grid grid-cols-2 gap-1.5" },
-                                react_1.default.createElement("button", { type: "button", onClick: () => setAction('APPROVE'), className: `px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1 border cursor-pointer ${action === 'APPROVE'
-                                        ? 'bg-emerald-600 text-white border-emerald-600'
-                                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'}` },
-                                    react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-3.5 h-3.5" }),
-                                    " Approve"),
-                                react_1.default.createElement("button", { type: "button", onClick: () => setAction('ESCALATE'), className: `px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1 border cursor-pointer ${action === 'ESCALATE'
-                                        ? 'bg-purple-600 text-white border-purple-600'
-                                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'}` },
-                                    react_1.default.createElement(lucide_react_1.AlertTriangle, { className: "w-3.5 h-3.5" }),
-                                    " Escalate IR"),
-                                react_1.default.createElement("button", { type: "button", onClick: () => setAction('FALSE_POSITIVE'), className: `px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1 border cursor-pointer ${action === 'FALSE_POSITIVE'
-                                        ? 'bg-amber-600 text-white border-amber-600'
-                                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'}` },
-                                    react_1.default.createElement(lucide_react_1.Flag, { className: "w-3.5 h-3.5" }),
-                                    " False Positive"),
-                                react_1.default.createElement("button", { type: "button", onClick: () => setAction('REJECT'), className: `px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1 border cursor-pointer ${action === 'REJECT'
-                                        ? 'bg-rose-600 text-white border-rose-600'
-                                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'}` },
-                                    react_1.default.createElement(lucide_react_1.XCircle, { className: "w-3.5 h-3.5" }),
-                                    " Reject AI"))),
-                        react_1.default.createElement("div", { className: "md:col-span-5 flex flex-col justify-between" },
-                            react_1.default.createElement("label", { className: "block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1" }, "\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E1C\u0E25\u0E01\u0E32\u0E23\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A (Mandatory Audit Comment)"),
-                            react_1.default.createElement("div", { className: "flex gap-2" },
-                                react_1.default.createElement("input", { type: "text", placeholder: "\u0E40\u0E0A\u0E48\u0E19 \u0E22\u0E37\u0E19\u0E22\u0E31\u0E19\u0E1C\u0E25\u0E08\u0E32\u0E01 EDR \u0E41\u0E25\u0E49\u0E27 \u0E2D\u0E19\u0E38\u0E21\u0E31\u0E15\u0E34\u0E43\u0E2B\u0E49\u0E41\u0E22\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E2D\u0E2D\u0E01\u0E08\u0E32\u0E01\u0E40\u0E04\u0E23\u0E37\u0E2D\u0E02\u0E48\u0E32\u0E22...", value: comment, onChange: (e) => setComment(e.target.value), className: "flex-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500" }),
-                                react_1.default.createElement("button", { type: "submit", disabled: submitting, className: "px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-lg transition shrink-0 cursor-pointer" }, submitting ? 'กำลังบันทึก...' : 'บันทึกการตัดสินใจ')))),
-                    alert.audit_logs && alert.audit_logs.length > 0 && (react_1.default.createElement("div", { className: "pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2" },
-                        react_1.default.createElement("p", { className: "text-xs font-bold text-slate-700 dark:text-slate-300" },
-                            "\u0E1B\u0E23\u0E30\u0E27\u0E31\u0E15\u0E34\u0E01\u0E32\u0E23\u0E15\u0E31\u0E14\u0E2A\u0E34\u0E19\u0E43\u0E08\u0E02\u0E2D\u0E07 Alert \u0E19\u0E35\u0E49 (",
-                            alert.audit_logs.length,
-                            " \u0E23\u0E32\u0E22\u0E01\u0E32\u0E23):"),
-                        alert.audit_logs.map((log) => (react_1.default.createElement("div", { key: log.id, className: "text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2" },
-                            react_1.default.createElement("div", null,
-                                react_1.default.createElement("span", { className: "font-bold text-emerald-700 dark:text-emerald-400" }, log.analyst_name),
-                                " \u0E17\u0E33\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23",
-                                ' ',
-                                react_1.default.createElement("span", { className: "font-mono font-bold text-slate-900 dark:text-white" }, log.action),
-                                " (",
-                                react_1.default.createElement("span", { className: "text-slate-500" }, log.previous_status),
-                                " \u2192",
-                                ' ',
-                                react_1.default.createElement("span", { className: "text-emerald-700 dark:text-emerald-400 font-semibold" }, log.new_status),
-                                "): ",
-                                log.comment),
-                            react_1.default.createElement("span", { className: "text-[11px] font-mono text-slate-500 shrink-0" }, new Date(log.created_at).toLocaleString('th-TH'))))))))))));
-};
-exports.AlertDetailModal = AlertDetailModal;
 
 });
 defineMod("./pages/AlertDetailPage", function(module, exports, require) {
@@ -23113,8 +22168,7 @@ const FloatingToast_1 = require("../components/FloatingToast");
 const formatDateTime_1 = require("../utils/formatDateTime");
 const api_1 = require("../services/api");
 const reportExporter_1 = require("../utils/reportExporter");
-const AlertDetailPage = ({ alerts, selectedAlert, userEmail, userRole = 'OWNER', onSelectAlert, onGoToReview, onGoToReports, onConfirmed, }) => {
-    const [confirming, setConfirming] = (0, react_1.useState)(false);
+const AlertDetailPage = ({ alerts, selectedAlert, userEmail, onSelectAlert, onGoToReview, onGoToReports, onConfirmed, }) => {
     const [reanalyzing, setReanalyzing] = (0, react_1.useState)(false);
     const [confirmMsg, setConfirmMsg] = (0, react_1.useState)(null);
     const activeAlert = selectedAlert || alerts[0];
@@ -23127,28 +22181,6 @@ const AlertDetailPage = ({ alerts, selectedAlert, userEmail, userRole = 'OWNER',
     }
     const an = activeAlert.analysis;
     const isReviewed = activeAlert.status !== 'PENDING_REVIEW';
-    const handleQuickConfirm = async () => {
-        try {
-            setConfirming(true);
-            setConfirmMsg(null);
-            const updated = await (0, api_1.submitAnalystDecision)(activeAlert.id, {
-                analyst_name: userEmail ? `${userEmail} (${userRole})` : 'Local Operator',
-                action: 'APPROVE_ALERT',
-                comment: 'ตรวจสอบแล้ว พบหลักฐานสอดคล้องกับผลวิเคราะห์ AI',
-                adjusted_severity: an.severity,
-                adjusted_risk_score: an.risk_score,
-            }, userEmail);
-            setConfirmMsg(`ยืนยันผลการตรวจสอบ ${updated.alert_code} สำเร็จ (บันทึก APPROVE_ALERT ลงใน Audit Logs แล้ว)`);
-            if (onConfirmed)
-                onConfirmed(updated);
-        }
-        catch (err) {
-            setConfirmMsg(err instanceof Error ? err.message : 'ไม่สามารถยืนยันผลได้');
-        }
-        finally {
-            setConfirming(false);
-        }
-    };
     const handleReanalyze = async () => {
         try {
             setReanalyzing(true);
@@ -23170,11 +22202,11 @@ const AlertDetailPage = ({ alerts, selectedAlert, userEmail, userRole = 'OWNER',
             react_1.default.createElement("div", { className: "space-y-2 min-w-0" },
                 react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" },
                     react_1.default.createElement("span", { className: "text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400" }, "\u0E1C\u0E25\u0E01\u0E32\u0E23\u0E27\u0E34\u0E40\u0E04\u0E23\u0E32\u0E30\u0E2B\u0E4C\u0E40\u0E0A\u0E34\u0E07\u0E25\u0E36\u0E01 (AI Analysis, Risk Scoring & MITRE ATT&CK Mapping)"),
-                    react_1.default.createElement("span", { className: `px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold border whitespace-nowrap ${/^(openai|gemini|ollama):/i.test(an.ai_provider || '')
+                    react_1.default.createElement("span", { className: `px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold border whitespace-nowrap ${/^(openai|gemini|ollama|qwen):/i.test(an.ai_provider || '')
                             ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/40'
                             : 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-400/40'}` }, reanalyzing
                         ? 'AI Analysis: Processing...'
-                        : /^(openai|gemini|ollama):/i.test(an.ai_provider || '')
+                        : /^(openai|gemini|ollama|qwen):/i.test(an.ai_provider || '')
                             ? `Live LLM: ${an.ai_provider}`
                             : `Deterministic Fallback (Non-LLM): ${an.ai_provider || 'mock-evidence-engine'}`)),
                 react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2.5" },
@@ -23223,15 +22255,12 @@ const AlertDetailPage = ({ alerts, selectedAlert, userEmail, userRole = 'OWNER',
                     react_1.default.createElement("button", { type: "button", onClick: handleReanalyze, disabled: reanalyzing, className: "inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-600 text-xs font-extrabold transition cursor-pointer whitespace-nowrap" },
                         react_1.default.createElement(lucide_react_1.RefreshCw, { className: `w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0 ${reanalyzing ? 'animate-spin' : ''}` }),
                         reanalyzing ? 'กำลังวิเคราะห์...' : 'Analyze (วิเคราะห์ซ้ำ)'),
-                    activeAlert.status === 'PENDING_REVIEW' && (react_1.default.createElement("button", { type: "button", onClick: handleQuickConfirm, disabled: confirming, className: "inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap" },
-                        react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-3.5 h-3.5 shrink-0" }),
-                        confirming ? 'กำลังอนุมัติ...' : 'ยืนยันผลด่วน')),
                     react_1.default.createElement("button", { type: "button", onClick: () => onGoToReview(activeAlert), className: "inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap" },
                         react_1.default.createElement(lucide_react_1.UserCheck, { className: "w-3.5 h-3.5 shrink-0" }),
                         "Review"),
                     isReviewed ? (react_1.default.createElement("button", { type: "button", onClick: () => (0, reportExporter_1.exportPrintableRemediationReport)([activeAlert], `รายงานวิเคราะห์เหตุการณ์และแนวทางแก้ไข (${activeAlert.alert_code})`), className: "inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-700 hover:bg-blue-600 text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap" },
                         react_1.default.createElement(lucide_react_1.Printer, { className: "w-3.5 h-3.5 shrink-0" }),
-                        "Download PDF")) : (react_1.default.createElement("span", { title: "\u0E01\u0E23\u0E38\u0E13\u0E32\u0E01\u0E14\u0E22\u0E37\u0E19\u0E22\u0E31\u0E19\u0E1C\u0E25\u0E14\u0E48\u0E27\u0E19\u0E2B\u0E23\u0E37\u0E2D\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E43\u0E19\u0E2B\u0E19\u0E49\u0E32 Review \u0E01\u0E48\u0E2D\u0E19\u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19", className: "inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 text-xs font-bold whitespace-nowrap select-none" },
+                        "Download PDF")) : (react_1.default.createElement("span", { title: "\u0E01\u0E23\u0E38\u0E13\u0E32\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E41\u0E25\u0E30\u0E22\u0E37\u0E19\u0E22\u0E31\u0E19\u0E1C\u0E25\u0E43\u0E19\u0E2B\u0E19\u0E49\u0E32 Review \u0E01\u0E48\u0E2D\u0E19\u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19", className: "inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 text-xs font-bold whitespace-nowrap select-none" },
                         react_1.default.createElement(lucide_react_1.Lock, { className: "w-3.5 h-3.5 shrink-0" }),
                         "\u0E23\u0E2D\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E01\u0E48\u0E2D\u0E19\u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01 Report"))))),
         confirmMsg && (react_1.default.createElement("div", { className: "p-4 rounded-2xl bg-emerald-100 border border-emerald-300 text-emerald-900 dark:bg-emerald-500/20 dark:border-emerald-400/40 dark:text-emerald-200 text-sm font-bold flex items-center justify-between gap-2" },
@@ -23848,124 +22877,147 @@ const AuditTrailPage = ({ logs, workspaceCode = 'SNT-WS-001', workspaceName = 'M
 exports.AuditTrailPage = AuditTrailPage;
 
 });
-defineMod("./pages/EmailLoginScreen", function(module, exports, require) {
+defineMod("./pages/DashboardPage", function(module, exports, require) {
 "use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || function (mod) {
-    if (mod && mod.__esModule) return mod;
-    var result = {};
-    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
-    __setModuleDefault(result, mod);
-    return result;
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.EmailLoginScreen = void 0;
-const react_1 = __importStar(require("react"));
+exports.DashboardPage = void 0;
+const react_1 = __importDefault(require("react"));
 const lucide_react_1 = require("lucide-react");
-const api_1 = require("../services/api");
-const EmailLoginScreen = ({ darkMode, setDarkMode, initialEmail = '', onLoginSuccess, }) => {
-    const [email, setEmail] = (0, react_1.useState)(initialEmail);
-    const [loading, setLoading] = (0, react_1.useState)(false);
-    const [errorMsg, setErrorMsg] = (0, react_1.useState)(null);
-    const handleLogin = async (targetEmail) => {
-        const clean = targetEmail.trim().toLowerCase();
-        if (!clean || !clean.includes('@')) {
-            setErrorMsg('กรุณากรอกอีเมลให้ถูกต้อง (เช่น owner@sentinelai.soc)');
-            return;
-        }
-        setErrorMsg(null);
-        try {
-            setLoading(true);
-            const res = await (0, api_1.verifyPasswordlessEmail)({ email: clean });
-            onLoginSuccess(res.user);
-        }
-        catch (err) {
-            setErrorMsg(err instanceof Error ? err.message : 'ไม่สามารถเข้าสู่ระบบด้วยอีเมลนี้ได้');
-        }
-        finally {
-            setLoading(false);
-        }
-    };
-    return (react_1.default.createElement("div", { className: `min-h-screen w-screen flex flex-col items-center justify-center p-4 ${darkMode ? 'theme-bg-dark' : 'theme-bg-light'} text-slate-900 dark:text-slate-100 sylva-transition relative` },
-        react_1.default.createElement("div", { className: "absolute top-5 right-5" },
-            react_1.default.createElement("button", { type: "button", onClick: () => setDarkMode(!darkMode), className: "px-3.5 py-2 rounded-full bg-white/80 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm" }, darkMode ? (react_1.default.createElement(react_1.default.Fragment, null,
-                react_1.default.createElement(lucide_react_1.Sun, { className: "w-4 h-4 text-amber-400" }),
-                " \u0E42\u0E2B\u0E21\u0E14\u0E2A\u0E27\u0E48\u0E32\u0E07")) : (react_1.default.createElement(react_1.default.Fragment, null,
-                react_1.default.createElement(lucide_react_1.Moon, { className: "w-4 h-4 text-slate-700" }),
-                " \u0E42\u0E2B\u0E21\u0E14\u0E21\u0E37\u0E14")))),
-        react_1.default.createElement("div", { className: "sylva-glass-card w-full max-w-lg rounded-[30px] p-8 sm:p-10 space-y-6 border-2 border-emerald-500/40 shadow-2xl" },
-            react_1.default.createElement("div", { className: "flex flex-col items-center text-center space-y-2.5" },
-                react_1.default.createElement("div", { className: "w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/30" },
-                    react_1.default.createElement("svg", { className: "w-9 h-9", viewBox: "0 0 24 24", fill: "none" },
-                        react_1.default.createElement("path", { d: "M12 2L4 5.5V11.5C4 16.8 7.4 21.6 12 23C16.6 21.6 20 16.8 20 11.5V5.5L12 2Z", stroke: "#ffffff", strokeWidth: "2", fill: "rgba(255,255,255,0.2)" }),
-                        react_1.default.createElement("circle", { cx: "12", cy: "11.5", r: "2.5", fill: "#ffffff" }))),
-                react_1.default.createElement("div", null,
-                    react_1.default.createElement("span", { className: "text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400" }, "AI-Powered SOC Collaboration Platform"),
-                    react_1.default.createElement("h1", { className: "text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white mt-0.5" },
-                        "Sentinel",
-                        react_1.default.createElement("span", { className: "text-emerald-600 dark:text-emerald-400" }, "AI")),
-                    react_1.default.createElement("p", { className: "text-sm font-semibold text-slate-600 dark:text-slate-300 mt-1" }, "\u0E40\u0E02\u0E49\u0E32\u0E2A\u0E39\u0E48\u0E23\u0E30\u0E1A\u0E1A\u0E14\u0E49\u0E27\u0E22\u0E2D\u0E35\u0E40\u0E21\u0E25\u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19 (Login with E-mail Only)"))),
-            errorMsg && (react_1.default.createElement("div", { className: "p-3.5 rounded-2xl bg-rose-100 border border-rose-300 text-rose-900 dark:bg-rose-500/20 dark:border-rose-400/40 dark:text-rose-200 text-xs font-bold flex items-center gap-2" },
-                react_1.default.createElement(lucide_react_1.AlertTriangle, { className: "w-4 h-4 shrink-0" }),
-                react_1.default.createElement("span", null, errorMsg))),
-            react_1.default.createElement("form", { onSubmit: (e) => {
-                    e.preventDefault();
-                    handleLogin(email);
-                }, className: "space-y-4" },
-                react_1.default.createElement("div", null,
-                    react_1.default.createElement("label", { className: "block text-xs font-extrabold text-slate-700 dark:text-slate-200 mb-1.5" }, "\u0E2D\u0E35\u0E40\u0E21\u0E25\u0E1C\u0E39\u0E49\u0E43\u0E0A\u0E49\u0E07\u0E32\u0E19 (E-mail Address)"),
-                    react_1.default.createElement("div", { className: "relative" },
-                        react_1.default.createElement(lucide_react_1.MailCheck, { className: "w-5 h-5 text-emerald-600 dark:text-emerald-400 absolute left-4 top-1/2 -translate-y-1/2" }),
-                        react_1.default.createElement("input", { type: "email", required: true, autoFocus: true, value: email, onChange: (e) => setEmail(e.target.value), placeholder: "\u0E01\u0E23\u0E2D\u0E01\u0E2D\u0E35\u0E40\u0E21\u0E25\u0E02\u0E2D\u0E07\u0E04\u0E38\u0E13 \u0E40\u0E0A\u0E48\u0E19 owner@sentinelai.soc", className: "w-full pl-12 pr-4 py-3.5 rounded-2xl text-sm font-mono font-bold bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500" }))),
-                react_1.default.createElement("button", { type: "submit", disabled: loading, className: "w-full py-3.5 px-6 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-extrabold shadow-lg shadow-emerald-600/25 transition cursor-pointer inline-flex items-center justify-center gap-2" },
-                    react_1.default.createElement("span", null, loading ? 'กำลังตรวจสอบอีเมล...' : 'เข้าสู่ระบบด้วยอีเมล (Login with E-mail)'),
-                    react_1.default.createElement(lucide_react_1.ArrowRight, { className: "w-4 h-4" }))),
-            react_1.default.createElement("div", { className: "pt-4 border-t border-slate-200 dark:border-slate-700/80 space-y-2.5" },
-                react_1.default.createElement("div", { className: "text-xs font-bold text-slate-500 dark:text-slate-400 text-center" }, "\u0E2B\u0E23\u0E37\u0E2D\u0E04\u0E25\u0E34\u0E01\u0E40\u0E25\u0E37\u0E2D\u0E01\u0E1A\u0E31\u0E0D\u0E0A\u0E35\u0E2D\u0E35\u0E40\u0E21\u0E25\u0E15\u0E31\u0E27\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E40\u0E02\u0E49\u0E32\u0E2A\u0E39\u0E48\u0E23\u0E30\u0E1A\u0E1A\u0E17\u0E31\u0E19\u0E17\u0E35:"),
-                react_1.default.createElement("div", { className: "grid grid-cols-1 gap-2" }, [
-                    {
-                        email: 'owner@sentinelai.soc',
-                        role: 'OWNER (เจ้าของห้อง)',
-                        desc: 'จัดการห้อง เชิญสมาชิก นำเข้าข้อมูล และอนุมัติผล',
-                    },
-                    {
-                        email: 'analyst@sentinelai.soc',
-                        role: 'ANALYST (ผู้วิเคราะห์)',
-                        desc: 'นำเข้าข้อมูล วิเคราะห์ด้วย AI และอนุมัติผลในห้องที่ได้รับเชิญ',
-                    },
-                    {
-                        email: 'viewer@sentinelai.soc',
-                        role: 'VIEWER (ผู้ดูข้อมูล)',
-                        desc: 'ดู Dashboard และรายการแจ้งเตือนแบบอ่านอย่างเดียว',
-                    },
-                ].map((item) => (react_1.default.createElement("button", { key: item.email, type: "button", disabled: loading, onClick: () => {
-                        setEmail(item.email);
-                        handleLogin(item.email);
-                    }, className: "w-full text-left p-3 rounded-2xl bg-slate-50 hover:bg-emerald-50 dark:bg-slate-900/80 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 transition cursor-pointer flex items-center justify-between gap-2" },
+const simulatedAttacks_1 = require("../constants/simulatedAttacks");
+const ChartsSection_1 = require("../dashboard/ChartsSection");
+const SeverityBadge_1 = require("../components/SeverityBadge");
+const IngestPage_1 = require("./IngestPage");
+const DashboardPage = ({ summary, alerts, activeWorkspace, currentUser, simulating, onSimulateAttack, onOpenWorkspace, onFilterSeverityAndOpenWorkspace, onOpenReview, onInspectAlert, onReviewAlert, onIngestSuccess, onSelectEventForDetails, }) => {
+    const sevCount = (name) => summary?.severity_distribution.find((s) => s.name === name)?.value ?? 0;
+    const pendingAlertsList = alerts.filter((a) => a.status === 'PENDING_REVIEW');
+    return (react_1.default.createElement("div", { className: "space-y-5 pt-1" },
+        react_1.default.createElement("div", { className: "sylva-glass-card rounded-[26px] p-6 space-y-5" },
+            react_1.default.createElement("div", { className: "space-y-4" },
+                react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" },
                     react_1.default.createElement("div", { className: "min-w-0" },
-                        react_1.default.createElement("div", { className: "text-xs font-mono font-extrabold text-emerald-700 dark:text-emerald-400 truncate" }, item.email),
-                        react_1.default.createElement("div", { className: "text-[11px] text-slate-500 dark:text-slate-400 truncate" }, item.desc)),
-                    react_1.default.createElement("span", { className: "px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-400/40 shrink-0" }, item.role)))))),
-            react_1.default.createElement("div", { className: "text-center text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1.5" },
-                react_1.default.createElement(lucide_react_1.ShieldCheck, { className: "w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" }),
-                react_1.default.createElement("span", null, "\u0E23\u0E30\u0E1A\u0E1A\u0E08\u0E30\u0E41\u0E2A\u0E14\u0E07\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E2B\u0E49\u0E2D\u0E07\u0E17\u0E33\u0E07\u0E32\u0E19\u0E17\u0E35\u0E48\u0E2D\u0E35\u0E40\u0E21\u0E25\u0E02\u0E2D\u0E07\u0E04\u0E38\u0E13\u0E44\u0E14\u0E49\u0E23\u0E31\u0E1A\u0E2D\u0E19\u0E38\u0E0D\u0E32\u0E15\u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19")))));
+                        react_1.default.createElement("span", { className: "text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block" }, "Dashboard & Upload \u2014 \u0E20\u0E32\u0E1E\u0E23\u0E27\u0E21\u0E41\u0E25\u0E30\u0E19\u0E33\u0E40\u0E02\u0E49\u0E32\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 (Simple Analysis Workspace)"),
+                        react_1.default.createElement("h1", { className: "text-2xl font-extrabold text-slate-900 dark:text-white mt-0.5 leading-snug" },
+                            "Sentinel",
+                            react_1.default.createElement("span", { className: "text-emerald-600 dark:text-emerald-400" }, "AI"),
+                            " \u2014 Simple Analysis Workspace"),
+                        react_1.default.createElement("p", { className: "text-sm font-medium text-slate-600 dark:text-slate-300 mt-1" }, "\u0E19\u0E33\u0E40\u0E02\u0E49\u0E32\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C (Upload Alert) \u2192 \u0E40\u0E25\u0E37\u0E2D\u0E01\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C (Select Alert) \u2192 \u0E40\u0E23\u0E34\u0E48\u0E21\u0E27\u0E34\u0E40\u0E04\u0E23\u0E32\u0E30\u0E2B\u0E4C (Analyze) \u2192 \u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E1C\u0E25 (Review) \u2192 \u0E14\u0E32\u0E27\u0E19\u0E4C\u0E42\u0E2B\u0E25\u0E14\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19 (Export Report) \u2192 \u0E08\u0E1A\u0E01\u0E32\u0E23\u0E17\u0E33\u0E07\u0E32\u0E19 (End Session \u0E40\u0E1A\u0E37\u0E49\u0E2D\u0E07\u0E2B\u0E25\u0E31\u0E07\u0E2D\u0E31\u0E15\u0E42\u0E19\u0E21\u0E31\u0E15\u0E34)")),
+                    react_1.default.createElement("button", { type: "button", onClick: onOpenWorkspace, className: "px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold shadow-lg shadow-emerald-600/25 transition cursor-pointer inline-flex items-center gap-2 shrink-0" },
+                        react_1.default.createElement("span", null,
+                            "\u0E44\u0E1B\u0E17\u0E35\u0E48 Analysis Workspace (",
+                            alerts.length,
+                            " Alerts)"),
+                        react_1.default.createElement(lucide_react_1.ArrowRight, { className: "w-4 h-4" }))),
+                react_1.default.createElement("div", { className: "p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3" },
+                    react_1.default.createElement("div", { className: "text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 whitespace-nowrap" },
+                        react_1.default.createElement(lucide_react_1.Sparkles, { className: "w-3.5 h-3.5 shrink-0" }),
+                        " \u0E08\u0E33\u0E25\u0E2D\u0E07\u0E01\u0E32\u0E23\u0E42\u0E08\u0E21\u0E15\u0E35\u0E2A\u0E14\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E17\u0E14\u0E2A\u0E2D\u0E1A AI Analysis (1-Click Demo):"),
+                    react_1.default.createElement("div", { className: "flex flex-wrap gap-2" }, simulatedAttacks_1.SIMULATED_ATTACKS.map((sim, idx) => (react_1.default.createElement("button", { key: idx, type: "button", disabled: simulating, onClick: () => onSimulateAttack(idx), className: "px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 hover:bg-blue-700 hover:text-white hover:border-blue-700 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-600 transition cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5" },
+                        sim.icon === 'flame' && react_1.default.createElement(lucide_react_1.Flame, { className: "w-3.5 h-3.5 text-rose-500 shrink-0" }),
+                        sim.icon === 'zap' && react_1.default.createElement(lucide_react_1.Zap, { className: "w-3.5 h-3.5 text-amber-500 shrink-0" }),
+                        sim.icon === 'globe' && react_1.default.createElement(lucide_react_1.Globe, { className: "w-3.5 h-3.5 text-sky-500 shrink-0" }),
+                        react_1.default.createElement("span", null, sim.label)))))))),
+        react_1.default.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5" },
+            react_1.default.createElement("button", { type: "button", onClick: () => onFilterSeverityAndOpenWorkspace('ALL'), className: "text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-blue-700 hover:border-blue-600 transition min-w-0 overflow-hidden" },
+                react_1.default.createElement("div", { className: "text-xs font-bold text-slate-500 dark:text-slate-400 uppercase truncate" }, "Total Alerts"),
+                react_1.default.createElement("div", { className: "text-3xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-1" }, summary?.total_alerts ?? 0),
+                react_1.default.createElement("div", { className: "text-xs font-semibold text-blue-700 dark:text-blue-400 mt-1 flex items-center gap-1" },
+                    react_1.default.createElement(lucide_react_1.ShieldAlert, { className: "w-3.5 h-3.5" }),
+                    " \u0E08\u0E33\u0E19\u0E27\u0E19\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14")),
+            react_1.default.createElement("button", { type: "button", onClick: () => onFilterSeverityAndOpenWorkspace('CRITICAL'), className: "text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-rose-600 bg-rose-50/40 dark:bg-rose-950/20 hover:border-rose-500 transition min-w-0 overflow-hidden" },
+                react_1.default.createElement("div", { className: "text-xs font-extrabold text-rose-700 dark:text-rose-400 uppercase truncate" }, "Critical (\u0E27\u0E34\u0E01\u0E24\u0E15)"),
+                react_1.default.createElement("div", { className: "text-3xl font-extrabold font-mono tabular-nums text-rose-600 dark:text-rose-400 mt-1" }, sevCount('CRITICAL')),
+                react_1.default.createElement("div", { className: "text-xs font-medium text-slate-600 dark:text-slate-400 mt-1" }, "Score 85\u2013100")),
+            react_1.default.createElement("button", { type: "button", onClick: () => onFilterSeverityAndOpenWorkspace('HIGH'), className: "text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-amber-500 hover:border-amber-500 transition min-w-0 overflow-hidden" },
+                react_1.default.createElement("div", { className: "text-xs font-extrabold text-amber-700 dark:text-amber-400 uppercase truncate" }, "High (\u0E2A\u0E39\u0E07)"),
+                react_1.default.createElement("div", { className: "text-3xl font-extrabold font-mono tabular-nums text-amber-600 dark:text-amber-400 mt-1" }, sevCount('HIGH')),
+                react_1.default.createElement("div", { className: "text-xs text-slate-500 dark:text-slate-400 mt-1" }, "Score 70\u201384")),
+            react_1.default.createElement("button", { type: "button", onClick: () => onFilterSeverityAndOpenWorkspace('MEDIUM'), className: "text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-sky-600 hover:border-sky-500 transition min-w-0 overflow-hidden" },
+                react_1.default.createElement("div", { className: "text-xs font-extrabold text-sky-700 dark:text-sky-400 uppercase truncate" }, "Medium (\u0E1B\u0E32\u0E19\u0E01\u0E25\u0E32\u0E07)"),
+                react_1.default.createElement("div", { className: "text-3xl font-extrabold font-mono tabular-nums text-sky-600 dark:text-sky-400 mt-1" }, sevCount('MEDIUM')),
+                react_1.default.createElement("div", { className: "text-xs text-slate-500 dark:text-slate-400 mt-1" }, "Score 45\u201369")),
+            react_1.default.createElement("button", { type: "button", onClick: () => onFilterSeverityAndOpenWorkspace('LOW'), className: "text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-emerald-600 hover:border-emerald-500 transition min-w-0 overflow-hidden" },
+                react_1.default.createElement("div", { className: "text-xs font-extrabold text-emerald-700 dark:text-emerald-400 uppercase truncate" }, "Low (\u0E15\u0E48\u0E33)"),
+                react_1.default.createElement("div", { className: "text-3xl font-extrabold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-1" }, sevCount('LOW')),
+                react_1.default.createElement("div", { className: "text-xs text-slate-500 dark:text-slate-400 mt-1" }, "Score 0\u201344")),
+            react_1.default.createElement("button", { type: "button", onClick: onOpenReview, className: "text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-amber-600 hover:border-amber-500 transition min-w-0 overflow-hidden" },
+                react_1.default.createElement("div", { className: "text-xs font-extrabold text-amber-700 dark:text-amber-300 uppercase truncate" }, "\u0E23\u0E2D\u0E01\u0E32\u0E23\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A"),
+                react_1.default.createElement("div", { className: "text-3xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-1" }, summary?.pending_review_count ?? 0),
+                react_1.default.createElement("div", { className: "text-xs font-semibold text-amber-700 dark:text-amber-400 mt-1 flex items-center gap-1" },
+                    react_1.default.createElement(lucide_react_1.Clock, { className: "w-3.5 h-3.5" }),
+                    " \u0E44\u0E1B\u0E2B\u0E19\u0E49\u0E32 Review \u2192"))),
+        react_1.default.createElement("div", { className: "grid grid-cols-12 gap-5" },
+            react_1.default.createElement(ChartsSection_1.ChartsSection, { summary: summary, onSelectAlertId: (id) => {
+                    const found = alerts.find((a) => a.id === id);
+                    if (found)
+                        onInspectAlert(found);
+                } })),
+        react_1.default.createElement("div", { className: "grid grid-cols-1 xl:grid-cols-12 gap-5" },
+            react_1.default.createElement("div", { className: "xl:col-span-8 sylva-glass-card rounded-[26px] overflow-hidden" },
+                react_1.default.createElement("div", { className: "px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between" },
+                    react_1.default.createElement("div", null,
+                        react_1.default.createElement("h2", { className: "text-base font-bold text-slate-900 dark:text-white" }, "\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E41\u0E08\u0E49\u0E07\u0E40\u0E15\u0E37\u0E2D\u0E19\u0E25\u0E48\u0E32\u0E2A\u0E38\u0E14 (Recent Alerts)"),
+                        react_1.default.createElement("p", { className: "text-xs text-slate-500 dark:text-slate-400" }, "\u0E04\u0E25\u0E34\u0E01\u0E17\u0E35\u0E48\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E40\u0E1B\u0E34\u0E14\u0E2B\u0E19\u0E49\u0E32 AI Analysis \u0E2B\u0E23\u0E37\u0E2D\u0E01\u0E14\u0E1B\u0E38\u0E48\u0E21 Review")),
+                    react_1.default.createElement("button", { type: "button", onClick: onOpenWorkspace, className: "inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer" },
+                        "\u0E14\u0E39\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14\u0E43\u0E19\u0E2B\u0E19\u0E49\u0E32 Analysis Workspace ",
+                        react_1.default.createElement(lucide_react_1.ArrowRight, { className: "w-3.5 h-3.5" }))),
+                react_1.default.createElement("div", { className: "p-3 overflow-x-auto" },
+                    react_1.default.createElement("table", { className: "w-full text-left border-collapse" },
+                        react_1.default.createElement("thead", null,
+                            react_1.default.createElement("tr", { className: "text-xs uppercase font-bold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700" },
+                                react_1.default.createElement("th", { className: "p-2.5" }, "Alert ID"),
+                                react_1.default.createElement("th", { className: "p-2.5 text-center" }, "Risk Score"),
+                                react_1.default.createElement("th", { className: "p-2.5 text-center" }, "Severity"),
+                                react_1.default.createElement("th", { className: "p-2.5" }, "\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C & AI Summary"),
+                                react_1.default.createElement("th", { className: "p-2.5" }, "Host & IP"),
+                                react_1.default.createElement("th", { className: "p-2.5 text-right" }, "\u0E01\u0E32\u0E23\u0E14\u0E33\u0E40\u0E19\u0E34\u0E19\u0E01\u0E32\u0E23"))),
+                        react_1.default.createElement("tbody", { className: "text-sm font-medium divide-y divide-slate-200 dark:divide-slate-700/70" }, alerts.slice(0, 6).map((alert) => {
+                            const an = alert.analysis;
+                            return (react_1.default.createElement("tr", { key: alert.id, onClick: () => onInspectAlert(alert), className: "hover:bg-slate-50 dark:hover:bg-slate-800/60 transition cursor-pointer" },
+                                react_1.default.createElement("td", { className: "p-2.5 font-mono font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap" }, alert.alert_code),
+                                react_1.default.createElement("td", { className: "p-2.5 text-center font-mono font-extrabold text-slate-900 dark:text-white" }, an?.risk_score ?? 0),
+                                react_1.default.createElement("td", { className: "p-2.5 text-center" },
+                                    react_1.default.createElement(SeverityBadge_1.SeverityBadge, { severity: an?.severity })),
+                                react_1.default.createElement("td", { className: "p-2.5 max-w-xs" },
+                                    react_1.default.createElement("div", { className: "font-bold text-slate-900 dark:text-white truncate" }, an?.incident_type || alert.description),
+                                    react_1.default.createElement("div", { className: "text-xs text-slate-600 dark:text-slate-300 truncate" }, an?.ai_summary)),
+                                react_1.default.createElement("td", { className: "p-2.5 font-mono text-xs" },
+                                    react_1.default.createElement("div", { className: "font-bold text-slate-900 dark:text-white" }, alert.hostname),
+                                    react_1.default.createElement("div", { className: "text-sky-700 dark:text-sky-400" }, alert.src_ip || 'internal')),
+                                react_1.default.createElement("td", { className: "p-2.5 text-right whitespace-nowrap" },
+                                    react_1.default.createElement("button", { type: "button", onClick: (e) => {
+                                            e.stopPropagation();
+                                            onInspectAlert(alert);
+                                        }, className: "px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer inline-flex items-center gap-1" },
+                                        react_1.default.createElement(lucide_react_1.Eye, { className: "w-3.5 h-3.5" }),
+                                        "AI Analysis"))));
+                        }))))),
+            react_1.default.createElement("div", { className: "xl:col-span-4 sylva-glass-card rounded-[26px] p-5 flex flex-col" },
+                react_1.default.createElement("div", { className: "flex items-center justify-between pb-3 mb-3 border-b border-slate-200 dark:border-slate-700/80" },
+                    react_1.default.createElement("div", null,
+                        react_1.default.createElement("h2", { className: "text-base font-bold text-slate-900 dark:text-white" },
+                            "Alerts \u0E17\u0E35\u0E48\u0E23\u0E2D\u0E01\u0E32\u0E23\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A (",
+                            pendingAlertsList.length,
+                            ")"),
+                        react_1.default.createElement("p", { className: "text-xs text-slate-500 dark:text-slate-400" }, "\u0E04\u0E25\u0E34\u0E01\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E44\u0E1B\u0E2B\u0E19\u0E49\u0E32 Analyst Review")),
+                    react_1.default.createElement("button", { type: "button", onClick: onOpenReview, className: "text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer" }, "\u0E40\u0E1B\u0E34\u0E14\u0E2B\u0E19\u0E49\u0E32 Review ->")),
+                react_1.default.createElement("div", { className: "space-y-2.5 overflow-y-auto max-h-[380px] pr-1" }, pendingAlertsList.slice(0, 6).map((a) => (react_1.default.createElement("button", { key: a.id, type: "button", onClick: () => onReviewAlert(a), className: "w-full text-left p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-900/80 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition cursor-pointer space-y-1.5 overflow-hidden" },
+                    react_1.default.createElement("div", { className: "flex items-center justify-between gap-2" },
+                        react_1.default.createElement("span", { className: "font-mono text-xs font-extrabold text-emerald-700 dark:text-emerald-400" }, a.alert_code),
+                        react_1.default.createElement(SeverityBadge_1.SeverityBadge, { severity: a.analysis?.severity })),
+                    react_1.default.createElement("div", { className: "text-sm font-bold text-slate-900 dark:text-white truncate" }, a.analysis?.incident_type || a.description),
+                    react_1.default.createElement("div", { className: "flex items-center justify-between text-xs text-slate-600 dark:text-slate-300" },
+                        react_1.default.createElement("span", { className: "font-mono truncate" },
+                            "@",
+                            a.hostname),
+                        react_1.default.createElement("span", { className: "font-bold text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1 shrink-0" },
+                            react_1.default.createElement(lucide_react_1.UserCheck, { className: "w-3.5 h-3.5" }),
+                            " \u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A")))))))),
+        react_1.default.createElement(IngestPage_1.IngestPage, { alerts: alerts, workspaceId: activeWorkspace?.id, userEmail: currentUser.email, onIngestSuccess: onIngestSuccess, onSelectEventForDetails: onSelectEventForDetails })));
 };
-exports.EmailLoginScreen = EmailLoginScreen;
+exports.DashboardPage = DashboardPage;
 
 });
 defineMod("./pages/IngestPage", function(module, exports, require) {
@@ -24549,614 +23601,6 @@ const IngestPage = ({ alerts, workspaceId, userEmail, onIngestSuccess, onSelectE
 exports.IngestPage = IngestPage;
 
 });
-defineMod("./pages/InvitationManagementPage", function(module, exports, require) {
-"use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || function (mod) {
-    if (mod && mod.__esModule) return mod;
-    var result = {};
-    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
-    __setModuleDefault(result, mod);
-    return result;
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.InvitationManagementPage = void 0;
-const react_1 = __importStar(require("react"));
-const lucide_react_1 = require("lucide-react");
-const api_1 = require("../services/api");
-const formatDateTime_1 = require("../utils/formatDateTime");
-const InvitationManagementPage = ({ activeWorkspace, currentUser, onInvitationAccepted, onInvitationsChanged, }) => {
-    const [invitations, setInvitations] = (0, react_1.useState)([]);
-    const [invitedEmail, setInvitedEmail] = (0, react_1.useState)('');
-    const [role, setRole] = (0, react_1.useState)('ANALYST');
-    const [expiresHours, setExpiresHours] = (0, react_1.useState)(72);
-    const [creating, setCreating] = (0, react_1.useState)(false);
-    const [copiedId, setCopiedId] = (0, react_1.useState)(null);
-    const [feedback, setFeedback] = (0, react_1.useState)(null);
-    const isOwner = activeWorkspace?.current_user_role === 'OWNER';
-    const loadInvitations = (0, react_1.useCallback)(async () => {
-        if (!activeWorkspace)
-            return;
-        try {
-            const data = await (0, api_1.fetchWorkspaceInvitations)(activeWorkspace.id, currentUser.email);
-            setInvitations(data);
-        }
-        catch (err) {
-            setFeedback({
-                type: 'error',
-                text: err instanceof Error ? err.message : 'ไม่สามารถโหลดรายการคำเชิญได้',
-            });
-        }
-    }, [activeWorkspace, currentUser.email]);
-    (0, react_1.useEffect)(() => {
-        loadInvitations();
-    }, [loadInvitations]);
-    if (!activeWorkspace)
-        return null;
-    const handleCreateInvite = async (e) => {
-        e.preventDefault();
-        setFeedback(null);
-        if (!invitedEmail.trim())
-            return;
-        try {
-            setCreating(true);
-            const created = await (0, api_1.createWorkspaceInvitation)(activeWorkspace.id, {
-                invited_email: invitedEmail.trim(),
-                role,
-                expires_in_hours: expiresHours,
-            }, currentUser.email);
-            setInvitedEmail('');
-            setFeedback({
-                type: 'success',
-                text: `สร้างลิงก์คำเชิญ (${created.invite_code}) สำหรับ ${created.invited_email} ในบทบาท ${created.role} สำเร็จ! คัดลอกลิงก์ส่งให้สมาชิกได้ทันที`,
-            });
-            await loadInvitations();
-            onInvitationsChanged();
-        }
-        catch (err) {
-            setFeedback({
-                type: 'error',
-                text: err instanceof Error ? err.message : 'ไม่สามารถสร้างคำเชิญได้',
-            });
-        }
-        finally {
-            setCreating(false);
-        }
-    };
-    const handleRevoke = async (inv) => {
-        setFeedback(null);
-        try {
-            await (0, api_1.revokeWorkspaceInvitation)(activeWorkspace.id, inv.id, currentUser.email);
-            setFeedback({
-                type: 'success',
-                text: `ยกเลิกคำเชิญ ${inv.invite_code} (${inv.invited_email}) เรียบร้อยแล้ว`,
-            });
-            await loadInvitations();
-            onInvitationsChanged();
-        }
-        catch (err) {
-            setFeedback({
-                type: 'error',
-                text: err instanceof Error ? err.message : 'ไม่สามารถยกเลิกคำเชิญได้',
-            });
-        }
-    };
-    const handleQuickAcceptSimulate = async (inv) => {
-        setFeedback(null);
-        try {
-            const res = await (0, api_1.acceptWorkspaceInvitation)({
-                token: inv.token,
-                email: inv.invited_email,
-                display_name: inv.invited_email.split('@')[0] || inv.invited_email,
-            });
-            setFeedback({
-                type: 'success',
-                text: `สมาชิก ${res.user.email} ตอบรับคำเชิญ ${inv.invite_code} และเข้าร่วมห้องในบทบาท ${res.role} สำเร็จ!`,
-            });
-            await loadInvitations();
-            onInvitationAccepted(res.workspace_id, res.user);
-        }
-        catch (err) {
-            setFeedback({
-                type: 'error',
-                text: err instanceof Error ? err.message : 'ไม่สามารถตอบรับคำเชิญได้',
-            });
-        }
-    };
-    return (react_1.default.createElement("div", { className: "space-y-5 pt-1" },
-        react_1.default.createElement("div", { className: "sylva-glass-card rounded-[26px] p-6 space-y-4" },
-            react_1.default.createElement("div", { className: "min-w-0" },
-                react_1.default.createElement("span", { className: "text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block" },
-                    "Page 9 \u2014 Invitation Management (",
-                    activeWorkspace.name,
-                    " \u00B7 ",
-                    activeWorkspace.workspace_code,
-                    ")"),
-                react_1.default.createElement("h2", { className: "text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2 mt-0.5 leading-snug" },
-                    react_1.default.createElement(lucide_react_1.MailPlus, { className: "w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0" }),
-                    react_1.default.createElement("span", null, "\u0E40\u0E0A\u0E34\u0E0D\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01\u0E14\u0E49\u0E27\u0E22\u0E2D\u0E35\u0E40\u0E21\u0E25 \u0E2A\u0E23\u0E49\u0E32\u0E07\u0E25\u0E34\u0E07\u0E01\u0E4C\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D\u0E41\u0E1A\u0E1A\u0E43\u0E0A\u0E49\u0E04\u0E23\u0E31\u0E49\u0E07\u0E40\u0E14\u0E35\u0E22\u0E27 \u0E41\u0E25\u0E30\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E2A\u0E16\u0E32\u0E19\u0E30\u0E01\u0E32\u0E23\u0E15\u0E2D\u0E1A\u0E23\u0E31\u0E1A")),
-                react_1.default.createElement("p", { className: "text-sm font-medium text-slate-600 dark:text-slate-300 mt-1" },
-                    "\u0E25\u0E34\u0E07\u0E01\u0E4C\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D\u0E40\u0E1B\u0E47\u0E19 ",
-                    react_1.default.createElement("strong", null, "Single-Use Token"),
-                    " \u0E41\u0E1A\u0E1A\u0E2A\u0E38\u0E48\u0E21 \u0E21\u0E35\u0E27\u0E31\u0E19\u0E2B\u0E21\u0E14\u0E2D\u0E32\u0E22\u0E38 \u0E41\u0E25\u0E30\u0E43\u0E0A\u0E49\u0E44\u0E14\u0E49\u0E40\u0E1E\u0E35\u0E22\u0E07\u0E04\u0E23\u0E31\u0E49\u0E07\u0E40\u0E14\u0E35\u0E22\u0E27 \u0E40\u0E21\u0E37\u0E48\u0E2D\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01\u0E01\u0E14\u0E15\u0E2D\u0E1A\u0E23\u0E31\u0E1A \u0E23\u0E30\u0E1A\u0E1A\u0E08\u0E30\u0E40\u0E1E\u0E34\u0E48\u0E21\u0E40\u0E02\u0E49\u0E32\u0E43\u0E19\u0E15\u0E32\u0E23\u0E32\u0E07 `workspace_members` \u0E41\u0E25\u0E30\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01 Audit Logs \u0E17\u0E31\u0E19\u0E17\u0E35")),
-            isOwner ? (react_1.default.createElement("form", { onSubmit: handleCreateInvite, className: "p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 grid grid-cols-1 md:grid-cols-12 gap-3 items-end" },
-                react_1.default.createElement("div", { className: "md:col-span-5" },
-                    react_1.default.createElement("label", { className: "block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1" }, "\u0E2D\u0E35\u0E40\u0E21\u0E25\u0E02\u0E2D\u0E07\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01\u0E17\u0E35\u0E48\u0E15\u0E49\u0E2D\u0E07\u0E01\u0E32\u0E23\u0E40\u0E0A\u0E34\u0E0D (Invited Email)"),
-                    react_1.default.createElement("input", { type: "email", required: true, value: invitedEmail, onChange: (e) => setInvitedEmail(e.target.value), placeholder: "\u0E40\u0E0A\u0E48\u0E19 tier1-soc@sentinelai.soc", className: "w-full px-3.5 py-2.5 rounded-xl text-xs font-mono font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500" })),
-                react_1.default.createElement("div", { className: "md:col-span-3" },
-                    react_1.default.createElement("label", { className: "block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1" }, "\u0E40\u0E25\u0E37\u0E2D\u0E01\u0E1A\u0E17\u0E1A\u0E32\u0E17 (Role)"),
-                    react_1.default.createElement("select", { value: role, onChange: (e) => setRole(e.target.value), className: "w-full px-3.5 py-2.5 rounded-xl text-xs font-extrabold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none" },
-                        react_1.default.createElement("option", { value: "ANALYST" }, "ANALYST (\u0E1C\u0E39\u0E49\u0E27\u0E34\u0E40\u0E04\u0E23\u0E32\u0E30\u0E2B\u0E4C\u0E41\u0E25\u0E30\u0E15\u0E23\u0E27\u0E08 Alert)"),
-                        react_1.default.createElement("option", { value: "VIEWER" }, "VIEWER (\u0E1C\u0E39\u0E49\u0E14\u0E39\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E40\u0E14\u0E35\u0E22\u0E27)"),
-                        react_1.default.createElement("option", { value: "OWNER" }, "OWNER (\u0E40\u0E08\u0E49\u0E32\u0E02\u0E2D\u0E07\u0E2B\u0E49\u0E2D\u0E07\u0E23\u0E48\u0E27\u0E21)"))),
-                react_1.default.createElement("div", { className: "md:col-span-2" },
-                    react_1.default.createElement("label", { className: "block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1" }, "\u0E2D\u0E32\u0E22\u0E38\u0E25\u0E34\u0E07\u0E01\u0E4C\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D"),
-                    react_1.default.createElement("select", { value: expiresHours, onChange: (e) => setExpiresHours(Number(e.target.value)), className: "w-full px-3 py-2.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none" },
-                        react_1.default.createElement("option", { value: 24 }, "24 \u0E0A\u0E31\u0E48\u0E27\u0E42\u0E21\u0E07"),
-                        react_1.default.createElement("option", { value: 72 }, "3 \u0E27\u0E31\u0E19 (72 \u0E0A\u0E21.)"),
-                        react_1.default.createElement("option", { value: 168 }, "7 \u0E27\u0E31\u0E19"))),
-                react_1.default.createElement("div", { className: "md:col-span-2" },
-                    react_1.default.createElement("button", { type: "submit", disabled: creating, className: "w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-md shadow-emerald-600/20 cursor-pointer inline-flex items-center justify-center gap-1.5" },
-                        react_1.default.createElement(lucide_react_1.MailPlus, { className: "w-4 h-4" }),
-                        creating ? 'กำลังสร้าง...' : 'สร้างลิงก์คำเชิญ')))) : (react_1.default.createElement("div", { className: "p-4 rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-400/30 text-xs font-bold text-amber-900 dark:text-amber-200" },
-                "\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E40\u0E08\u0E49\u0E32\u0E02\u0E2D\u0E07\u0E2B\u0E49\u0E2D\u0E07 (Workspace Owner) \u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19\u0E17\u0E35\u0E48\u0E2A\u0E32\u0E21\u0E32\u0E23\u0E16\u0E2A\u0E23\u0E49\u0E32\u0E07\u0E2B\u0E23\u0E37\u0E2D\u0E22\u0E01\u0E40\u0E25\u0E34\u0E01\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D\u0E44\u0E14\u0E49 (\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C\u0E1B\u0E31\u0E08\u0E08\u0E38\u0E1A\u0E31\u0E19\u0E02\u0E2D\u0E07\u0E04\u0E38\u0E13\u0E04\u0E37\u0E2D ",
-                activeWorkspace.current_user_role,
-                ")"))),
-        feedback && (react_1.default.createElement("div", { className: `p-4 rounded-2xl border text-sm font-bold flex items-center gap-2.5 ${feedback.type === 'success'
-                ? 'bg-emerald-100 border-emerald-300 text-emerald-900 dark:bg-emerald-500/20 dark:border-emerald-400/40 dark:text-emerald-200'
-                : 'bg-rose-100 border-rose-300 text-rose-900 dark:bg-rose-500/20 dark:border-rose-400/40 dark:text-rose-200'}` },
-            feedback.type === 'success' ? (react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-5 h-5 shrink-0" })) : (react_1.default.createElement(lucide_react_1.AlertTriangle, { className: "w-5 h-5 shrink-0" })),
-            react_1.default.createElement("span", null, feedback.text))),
-        isOwner && (react_1.default.createElement("div", { className: "sylva-glass-card rounded-[26px] p-6 space-y-4 overflow-hidden" },
-            react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" },
-                react_1.default.createElement("h3", { className: "text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2" },
-                    react_1.default.createElement(lucide_react_1.ShieldCheck, { className: "w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" }),
-                    react_1.default.createElement("span", null,
-                        "\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14\u0E43\u0E19\u0E2B\u0E49\u0E2D\u0E07 ",
-                        activeWorkspace.name,
-                        " (",
-                        invitations.length,
-                        " \u0E23\u0E32\u0E22\u0E01\u0E32\u0E23)")),
-                react_1.default.createElement("span", { className: "text-xs text-slate-500 dark:text-slate-400" }, "* \u0E2A\u0E32\u0E21\u0E32\u0E23\u0E16\u0E01\u0E14\u0E1B\u0E38\u0E48\u0E21 \u201C\u0E04\u0E31\u0E14\u0E25\u0E2D\u0E01\u0E23\u0E2B\u0E31\u0E2A\u0E40\u0E0A\u0E34\u0E0D\u201D \u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E2A\u0E48\u0E07\u0E43\u0E2B\u0E49\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01\u0E01\u0E23\u0E2D\u0E01\u0E40\u0E02\u0E49\u0E32\u0E2B\u0E49\u0E2D\u0E07\u0E44\u0E14\u0E49\u0E17\u0E31\u0E19\u0E17\u0E35")),
-            react_1.default.createElement("div", { className: "overflow-x-auto" },
-                react_1.default.createElement("table", { className: "w-full text-left border-collapse" },
-                    react_1.default.createElement("thead", null,
-                        react_1.default.createElement("tr", { className: "text-xs font-bold uppercase text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700" },
-                            react_1.default.createElement("th", { className: "py-3 px-3" }, "\u0E23\u0E2B\u0E31\u0E2A\u0E40\u0E02\u0E49\u0E32\u0E2B\u0E49\u0E2D\u0E07 (Join Code)"),
-                            react_1.default.createElement("th", { className: "py-3 px-3" }, "\u0E2D\u0E35\u0E40\u0E21\u0E25\u0E1C\u0E39\u0E49\u0E44\u0E14\u0E49\u0E23\u0E31\u0E1A\u0E40\u0E0A\u0E34\u0E0D"),
-                            react_1.default.createElement("th", { className: "py-3 px-3" }, "\u0E1A\u0E17\u0E1A\u0E32\u0E17"),
-                            react_1.default.createElement("th", { className: "py-3 px-3" }, "\u0E25\u0E34\u0E07\u0E01\u0E4C\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D (\u0E0B\u0E48\u0E2D\u0E19\u0E23\u0E2B\u0E31\u0E2A\u0E25\u0E31\u0E1A)"),
-                            react_1.default.createElement("th", { className: "py-3 px-3" }, "\u0E2A\u0E16\u0E32\u0E19\u0E30"),
-                            react_1.default.createElement("th", { className: "py-3 px-3" }, "\u0E27\u0E31\u0E19\u0E2B\u0E21\u0E14\u0E2D\u0E32\u0E22\u0E38"),
-                            react_1.default.createElement("th", { className: "py-3 px-3 text-right" }, "\u0E01\u0E32\u0E23\u0E14\u0E33\u0E40\u0E19\u0E34\u0E19\u0E01\u0E32\u0E23"))),
-                    react_1.default.createElement("tbody", { className: "divide-y divide-slate-200 dark:divide-slate-700/70 text-xs font-medium" }, invitations.map((inv) => {
-                        const fullInviteUrl = `${window.location.origin}/${inv.invite_link}`;
-                        return (react_1.default.createElement("tr", { key: inv.id, className: "hover:bg-slate-50 dark:hover:bg-slate-800/60" },
-                            react_1.default.createElement("td", { className: "py-3.5 px-3 font-mono font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap" }, inv.invite_code),
-                            react_1.default.createElement("td", { className: "py-3.5 px-3 font-mono font-bold text-slate-900 dark:text-white" }, inv.invited_email),
-                            react_1.default.createElement("td", { className: "py-3.5 px-3" },
-                                react_1.default.createElement("span", { className: "px-2.5 py-0.5 rounded-full font-bold bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200 border border-sky-300 dark:border-sky-400/40" }, inv.role)),
-                            react_1.default.createElement("td", { className: "py-3.5 px-3" },
-                                react_1.default.createElement("div", { className: "flex items-center gap-2" },
-                                    react_1.default.createElement("code", { className: "px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-mono text-[11px] text-slate-700 dark:text-slate-300" },
-                                        "\u0E23\u0E2B\u0E31\u0E2A\u0E40\u0E0A\u0E34\u0E0D: ",
-                                        inv.invite_code,
-                                        " (Token \u0E16\u0E39\u0E01\u0E0B\u0E48\u0E2D\u0E19)"),
-                                    react_1.default.createElement("button", { type: "button", onClick: () => {
-                                            navigator.clipboard.writeText(fullInviteUrl);
-                                            setCopiedId(inv.id);
-                                            setTimeout(() => setCopiedId(null), 1800);
-                                        }, className: "px-2.5 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 shrink-0" },
-                                        react_1.default.createElement(lucide_react_1.Copy, { className: "w-3 h-3" }),
-                                        copiedId === inv.id ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์'))),
-                            react_1.default.createElement("td", { className: "py-3.5 px-3 whitespace-nowrap" },
-                                react_1.default.createElement("span", { className: `px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${inv.status === 'ACCEPTED'
-                                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/40'
-                                        : inv.status === 'PENDING'
-                                            ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-400/40'
-                                            : 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-500/20 dark:text-rose-200 dark:border-rose-400/40'}` }, inv.status)),
-                            react_1.default.createElement("td", { className: "py-3.5 px-3 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap" },
-                                react_1.default.createElement(lucide_react_1.Clock, { className: "w-3.5 h-3.5 inline mr-1" }),
-                                (0, formatDateTime_1.formatThaiDateTime)(inv.expires_at)),
-                            react_1.default.createElement("td", { className: "py-3.5 px-3 text-right whitespace-nowrap" }, inv.status === 'PENDING' ? (react_1.default.createElement("div", { className: "inline-flex items-center gap-1.5" },
-                                react_1.default.createElement("button", { type: "button", onClick: () => handleQuickAcceptSimulate(inv), className: "px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer inline-flex items-center gap-1" },
-                                    react_1.default.createElement(lucide_react_1.UserCheck, { className: "w-3.5 h-3.5" }),
-                                    "\u0E15\u0E2D\u0E1A\u0E23\u0E31\u0E1A\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D\u0E19\u0E35\u0E49"),
-                                react_1.default.createElement("button", { type: "button", onClick: () => handleRevoke(inv), className: "px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 dark:bg-rose-500/20 dark:hover:bg-rose-500/30 text-rose-800 dark:text-rose-200 font-bold text-xs border border-rose-300 dark:border-rose-400/40 cursor-pointer inline-flex items-center gap-1" },
-                                    react_1.default.createElement(lucide_react_1.XCircle, { className: "w-3.5 h-3.5" }),
-                                    "\u0E22\u0E01\u0E40\u0E25\u0E34\u0E01"))) : (react_1.default.createElement("span", { className: "text-slate-400" }, inv.status === 'ACCEPTED' ? 'เข้าร่วมห้องแล้ว' : 'สิ้นสุดแล้ว')))));
-                    }))))))));
-};
-exports.InvitationManagementPage = InvitationManagementPage;
-
-});
-defineMod("./pages/MemberManagementPage", function(module, exports, require) {
-"use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || function (mod) {
-    if (mod && mod.__esModule) return mod;
-    var result = {};
-    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
-    __setModuleDefault(result, mod);
-    return result;
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.MemberManagementPage = void 0;
-const react_1 = __importStar(require("react"));
-const lucide_react_1 = require("lucide-react");
-const api_1 = require("../services/api");
-const formatDateTime_1 = require("../utils/formatDateTime");
-const MemberManagementPage = ({ activeWorkspace, currentUser, onGoToInvitations, onMembersUpdated, }) => {
-    const [members, setMembers] = (0, react_1.useState)([]);
-    const [loading, setLoading] = (0, react_1.useState)(false);
-    const [feedback, setFeedback] = (0, react_1.useState)(null);
-    const isOwner = activeWorkspace?.current_user_role === 'OWNER';
-    const loadMembers = (0, react_1.useCallback)(async () => {
-        if (!activeWorkspace)
-            return;
-        try {
-            setLoading(true);
-            const data = await (0, api_1.fetchWorkspaceMembers)(activeWorkspace.id, currentUser.email);
-            setMembers(data);
-        }
-        catch (err) {
-            setFeedback({
-                type: 'error',
-                text: err instanceof Error ? err.message : 'ไม่สามารถโหลดรายชื่อสมาชิกได้',
-            });
-        }
-        finally {
-            setLoading(false);
-        }
-    }, [activeWorkspace, currentUser.email]);
-    (0, react_1.useEffect)(() => {
-        loadMembers();
-    }, [loadMembers]);
-    if (!activeWorkspace)
-        return null;
-    const handleRoleChange = async (member, newRole) => {
-        setFeedback(null);
-        try {
-            await (0, api_1.updateWorkspaceMember)(activeWorkspace.id, member.id, { role: newRole }, currentUser.email);
-            setFeedback({
-                type: 'success',
-                text: `เปลี่ยนบทบาทของ ${member.display_name} (${member.email}) เป็น ${newRole} เรียบร้อยแล้ว`,
-            });
-            await loadMembers();
-            onMembersUpdated();
-        }
-        catch (err) {
-            setFeedback({
-                type: 'error',
-                text: err instanceof Error ? err.message : 'ไม่สามารถเปลี่ยนสิทธิ์ได้',
-            });
-        }
-    };
-    const handleToggleSuspend = async (member) => {
-        setFeedback(null);
-        const nextStatus = member.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
-        try {
-            await (0, api_1.updateWorkspaceMember)(activeWorkspace.id, member.id, { status: nextStatus }, currentUser.email);
-            setFeedback({
-                type: 'success',
-                text: `ปรับสถานะของ ${member.email} เป็น ${nextStatus} เรียบร้อยแล้ว`,
-            });
-            await loadMembers();
-            onMembersUpdated();
-        }
-        catch (err) {
-            setFeedback({
-                type: 'error',
-                text: err instanceof Error ? err.message : 'ไม่สามารถเปลี่ยนสถานะสมาชิกได้',
-            });
-        }
-    };
-    const handleRemove = async (member) => {
-        setFeedback(null);
-        try {
-            await (0, api_1.removeWorkspaceMember)(activeWorkspace.id, member.id, currentUser.email);
-            setFeedback({
-                type: 'success',
-                text: `นำสมาชิก ${member.display_name} (${member.email}) ออกจากห้อง ${activeWorkspace.name} เรียบร้อยแล้ว`,
-            });
-            await loadMembers();
-            onMembersUpdated();
-        }
-        catch (err) {
-            setFeedback({
-                type: 'error',
-                text: err instanceof Error ? err.message : 'ไม่สามารถนำสมาชิกออกจากห้องได้',
-            });
-        }
-    };
-    return (react_1.default.createElement("div", { className: "space-y-5 pt-1" },
-        react_1.default.createElement("div", { className: "sylva-glass-card rounded-[26px] p-6 space-y-4" },
-            react_1.default.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3" },
-                react_1.default.createElement("div", { className: "min-w-0" },
-                    react_1.default.createElement("span", { className: "text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block" },
-                        "Page 8 \u2014 Member Management (",
-                        activeWorkspace.name,
-                        " \u00B7 ",
-                        activeWorkspace.workspace_code,
-                        ")"),
-                    react_1.default.createElement("h2", { className: "text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2 mt-0.5 leading-snug" },
-                        react_1.default.createElement(lucide_react_1.Users, { className: "w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0" }),
-                        react_1.default.createElement("span", null, "\u0E08\u0E31\u0E14\u0E01\u0E32\u0E23\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01\u0E41\u0E25\u0E30\u0E01\u0E33\u0E2B\u0E19\u0E14\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C\u0E43\u0E19\u0E2B\u0E49\u0E2D\u0E07 (Owner / Analyst / Viewer)")),
-                    react_1.default.createElement("p", { className: "text-sm font-medium text-slate-600 dark:text-slate-300 mt-1" }, "\u0E14\u0E39\u0E23\u0E32\u0E22\u0E0A\u0E37\u0E48\u0E2D\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14\u0E43\u0E19\u0E2B\u0E49\u0E2D\u0E07 \u0E40\u0E1B\u0E25\u0E35\u0E48\u0E22\u0E19\u0E1A\u0E17\u0E1A\u0E32\u0E17 (`Owner`, `Analyst`, `Viewer`), \u0E23\u0E30\u0E07\u0E31\u0E1A\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C\u0E0A\u0E31\u0E48\u0E27\u0E04\u0E23\u0E32\u0E27 \u0E2B\u0E23\u0E37\u0E2D\u0E19\u0E33\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01\u0E2D\u0E2D\u0E01\u0E08\u0E32\u0E01 Workspace (\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E40\u0E08\u0E49\u0E32\u0E02\u0E2D\u0E07\u0E2B\u0E49\u0E2D\u0E07 Owner \u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19\u0E17\u0E35\u0E48\u0E41\u0E01\u0E49\u0E44\u0E02\u0E44\u0E14\u0E49)")),
-                react_1.default.createElement("button", { type: "button", onClick: onGoToInvitations, className: "px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-md shadow-emerald-600/20 cursor-pointer inline-flex items-center gap-1.5 shrink-0" },
-                    react_1.default.createElement(lucide_react_1.MailPlus, { className: "w-4 h-4" }),
-                    "\u0E40\u0E0A\u0E34\u0E0D\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01\u0E43\u0E2B\u0E21\u0E48 (Invitation Management)")),
-            react_1.default.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-200 dark:border-slate-700/80" },
-                react_1.default.createElement("div", { className: "p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-400/30 flex items-center gap-3 min-w-0 overflow-hidden" },
-                    react_1.default.createElement(lucide_react_1.Crown, { className: "w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0" }),
-                    react_1.default.createElement("div", { className: "min-w-0 flex-1" },
-                        react_1.default.createElement("div", { className: "text-xs font-extrabold text-emerald-900 dark:text-emerald-200 truncate" }, "Owner (\u0E40\u0E08\u0E49\u0E32\u0E02\u0E2D\u0E07\u0E2B\u0E49\u0E2D\u0E07)"),
-                        react_1.default.createElement("div", { className: "text-[11px] text-emerald-800 dark:text-emerald-300 break-words leading-snug" }, "\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C\u0E2A\u0E39\u0E07\u0E2A\u0E38\u0E14: \u0E40\u0E0A\u0E34\u0E0D\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01 \u0E08\u0E31\u0E14\u0E01\u0E32\u0E23\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C \u0E25\u0E1A\u0E2B\u0E49\u0E2D\u0E07 \u0E41\u0E25\u0E30\u0E08\u0E31\u0E14\u0E01\u0E32\u0E23 Alert \u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14"))),
-                react_1.default.createElement("div", { className: "p-3.5 rounded-2xl bg-sky-50 dark:bg-sky-500/15 border border-sky-300 dark:border-sky-400/30 flex items-center gap-3 min-w-0 overflow-hidden" },
-                    react_1.default.createElement(lucide_react_1.ShieldCheck, { className: "w-6 h-6 text-sky-600 dark:text-sky-400 shrink-0" }),
-                    react_1.default.createElement("div", { className: "min-w-0 flex-1" },
-                        react_1.default.createElement("div", { className: "text-xs font-extrabold text-sky-900 dark:text-sky-200 truncate" }, "Analyst (\u0E19\u0E31\u0E01\u0E27\u0E34\u0E40\u0E04\u0E23\u0E32\u0E30\u0E2B\u0E4C SOC)"),
-                        react_1.default.createElement("div", { className: "text-[11px] text-sky-800 dark:text-sky-300 break-words leading-snug" }, "\u0E19\u0E33\u0E40\u0E02\u0E49\u0E32 Alert, \u0E43\u0E0A\u0E49 AI Analysis, \u0E2D\u0E19\u0E38\u0E21\u0E31\u0E15\u0E34/\u0E1B\u0E0F\u0E34\u0E40\u0E2A\u0E18 Alert \u0E41\u0E25\u0E30\u0E14\u0E39 Audit Logs"))),
-                react_1.default.createElement("div", { className: "p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-400/30 flex items-center gap-3 min-w-0 overflow-hidden" },
-                    react_1.default.createElement(lucide_react_1.Eye, { className: "w-6 h-6 text-amber-600 dark:text-amber-400 shrink-0" }),
-                    react_1.default.createElement("div", { className: "min-w-0 flex-1" },
-                        react_1.default.createElement("div", { className: "text-xs font-extrabold text-amber-900 dark:text-amber-200 truncate" }, "Viewer (\u0E1C\u0E39\u0E49\u0E14\u0E39\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E40\u0E14\u0E35\u0E22\u0E27)"),
-                        react_1.default.createElement("div", { className: "text-[11px] text-amber-800 dark:text-amber-300 break-words leading-snug" }, "\u0E14\u0E39 Dashboard \u0E41\u0E25\u0E30\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23 Security Alerts \u0E44\u0E14\u0E49\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E40\u0E14\u0E35\u0E22\u0E27 (\u0E41\u0E01\u0E49\u0E44\u0E02\u0E2B\u0E23\u0E37\u0E2D\u0E25\u0E1A\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49)"))))),
-        feedback && (react_1.default.createElement("div", { className: `p-4 rounded-2xl border text-sm font-bold flex items-center gap-2.5 ${feedback.type === 'success'
-                ? 'bg-emerald-100 border-emerald-300 text-emerald-900 dark:bg-emerald-500/20 dark:border-emerald-400/40 dark:text-emerald-200'
-                : 'bg-rose-100 border-rose-300 text-rose-900 dark:bg-rose-500/20 dark:border-rose-400/40 dark:text-rose-200'}` },
-            feedback.type === 'success' ? (react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-5 h-5 shrink-0" })) : (react_1.default.createElement(lucide_react_1.AlertTriangle, { className: "w-5 h-5 shrink-0" })),
-            react_1.default.createElement("span", null, feedback.text))),
-        react_1.default.createElement("div", { className: "sylva-glass-card rounded-[26px] p-6 space-y-4" },
-            react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" },
-                react_1.default.createElement("h3", { className: "text-base font-extrabold text-slate-900 dark:text-white" },
-                    "\u0E23\u0E32\u0E22\u0E0A\u0E37\u0E48\u0E2D\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01\u0E43\u0E19\u0E2B\u0E49\u0E2D\u0E07 ",
-                    activeWorkspace.name,
-                    " (",
-                    members.length,
-                    " \u0E04\u0E19)"),
-                react_1.default.createElement("span", { className: "text-xs font-mono font-bold text-slate-500 dark:text-slate-400" },
-                    "\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C\u0E02\u0E2D\u0E07\u0E04\u0E38\u0E13\u0E43\u0E19\u0E2B\u0E49\u0E2D\u0E07\u0E19\u0E35\u0E49:",
-                    ' ',
-                    react_1.default.createElement("strong", { className: "text-emerald-600 dark:text-emerald-400" }, activeWorkspace.current_user_role))),
-            react_1.default.createElement("div", { className: "overflow-x-auto" },
-                react_1.default.createElement("table", { className: "w-full text-left border-collapse" },
-                    react_1.default.createElement("thead", null,
-                        react_1.default.createElement("tr", { className: "text-xs font-bold uppercase text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700" },
-                            react_1.default.createElement("th", { className: "py-3 px-3" }, "\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01 (Member)"),
-                            react_1.default.createElement("th", { className: "py-3 px-3" }, "\u0E2D\u0E35\u0E40\u0E21\u0E25 (Email)"),
-                            react_1.default.createElement("th", { className: "py-3 px-3" }, "\u0E1A\u0E17\u0E1A\u0E32\u0E17 (Role)"),
-                            react_1.default.createElement("th", { className: "py-3 px-3" }, "\u0E2A\u0E16\u0E32\u0E19\u0E30"),
-                            react_1.default.createElement("th", { className: "py-3 px-3" }, "\u0E27\u0E31\u0E19\u0E17\u0E35\u0E48\u0E40\u0E02\u0E49\u0E32\u0E23\u0E48\u0E27\u0E21"),
-                            react_1.default.createElement("th", { className: "py-3 px-3 text-right" }, "\u0E01\u0E32\u0E23\u0E08\u0E31\u0E14\u0E01\u0E32\u0E23\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C (\u0E40\u0E09\u0E1E\u0E32\u0E30 Owner)"))),
-                    react_1.default.createElement("tbody", { className: "divide-y divide-slate-200 dark:divide-slate-700/70 text-sm" }, loading ? (react_1.default.createElement("tr", null,
-                        react_1.default.createElement("td", { colSpan: 6, className: "py-8 text-center text-slate-500" }, "\u0E01\u0E33\u0E25\u0E31\u0E07\u0E42\u0E2B\u0E25\u0E14\u0E23\u0E32\u0E22\u0E0A\u0E37\u0E48\u0E2D\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01..."))) : (members.map((m) => (react_1.default.createElement("tr", { key: m.id, className: "hover:bg-slate-50 dark:hover:bg-slate-800/60" },
-                        react_1.default.createElement("td", { className: "py-3.5 px-3 font-bold text-slate-900 dark:text-white" },
-                            m.display_name,
-                            m.email.toLowerCase() === currentUser.email.toLowerCase() && (react_1.default.createElement("span", { className: "ml-2 px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200" }, "\u0E04\u0E38\u0E13 (You)"))),
-                        react_1.default.createElement("td", { className: "py-3.5 px-3 font-mono text-xs text-slate-700 dark:text-slate-300" }, m.email),
-                        react_1.default.createElement("td", { className: "py-3.5 px-3" }, isOwner ? (react_1.default.createElement("select", { value: m.role, onChange: (e) => handleRoleChange(m, e.target.value), className: "px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none" },
-                            react_1.default.createElement("option", { value: "OWNER" }, "OWNER (\u0E40\u0E08\u0E49\u0E32\u0E02\u0E2D\u0E07\u0E2B\u0E49\u0E2D\u0E07)"),
-                            react_1.default.createElement("option", { value: "ANALYST" }, "ANALYST (\u0E1C\u0E39\u0E49\u0E27\u0E34\u0E40\u0E04\u0E23\u0E32\u0E30\u0E2B\u0E4C)"),
-                            react_1.default.createElement("option", { value: "VIEWER" }, "VIEWER (\u0E1C\u0E39\u0E49\u0E14\u0E39\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25)"))) : (react_1.default.createElement("span", { className: "px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700" }, m.role))),
-                        react_1.default.createElement("td", { className: "py-3.5 px-3" },
-                            react_1.default.createElement("span", { className: `px-2.5 py-0.5 rounded-full text-xs font-bold border ${m.status === 'ACTIVE'
-                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/40'
-                                    : 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-500/20 dark:text-rose-200 dark:border-rose-400/40'}` }, m.status)),
-                        react_1.default.createElement("td", { className: "py-3.5 px-3 font-mono text-xs text-slate-500 dark:text-slate-400" }, (0, formatDateTime_1.formatThaiDateTime)(m.joined_at)),
-                        react_1.default.createElement("td", { className: "py-3.5 px-3 text-right whitespace-nowrap" }, isOwner ? (react_1.default.createElement("div", { className: "inline-flex items-center gap-1.5" },
-                            react_1.default.createElement("button", { type: "button", onClick: () => handleToggleSuspend(m), className: "px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 cursor-pointer inline-flex items-center gap-1" },
-                                react_1.default.createElement(lucide_react_1.Ban, { className: "w-3.5 h-3.5 text-amber-500" }),
-                                m.status === 'ACTIVE' ? 'ระงับสิทธิ์' : 'เปิดสิทธิ์'),
-                            react_1.default.createElement("button", { type: "button", onClick: () => handleRemove(m), className: "px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 dark:bg-rose-500/20 dark:hover:bg-rose-500/30 text-xs font-bold text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-400/40 cursor-pointer inline-flex items-center gap-1" },
-                                react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3.5 h-3.5" }),
-                                "\u0E19\u0E33\u0E2D\u0E2D\u0E01\u0E08\u0E32\u0E01\u0E2B\u0E49\u0E2D\u0E07"))) : (react_1.default.createElement("span", { className: "text-xs text-slate-400" }, "\u0E40\u0E09\u0E1E\u0E32\u0E30 Owner")))))))))))));
-};
-exports.MemberManagementPage = MemberManagementPage;
-
-});
-defineMod("./pages/MitreIntelPage", function(module, exports, require) {
-"use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.MitreIntelPage = void 0;
-const react_1 = __importDefault(require("react"));
-const KILL_CHAIN_TACTICS = [
-    { id: 'TA0001', name: 'Initial Access', th: 'การเข้าถึงระบบครั้งแรก' },
-    { id: 'TA0002', name: 'Execution', th: 'การรันคำสั่งอันตราย' },
-    { id: 'TA0004', name: 'Privilege Escalation', th: 'การยกระดับสิทธิ์' },
-    { id: 'TA0006', name: 'Credential Access', th: 'การขโมยข้อมูลรับรอง' },
-    { id: 'TA0007', name: 'Discovery', th: 'การสำรวจเครือข่าย' },
-    { id: 'TA0008', name: 'Lateral Movement', th: 'การแพร่กระจายข้ามเครื่อง' },
-    { id: 'TA0011', name: 'Command and Control', th: 'การควบคุมสั่งการ (C2)' },
-    { id: 'TA0010', name: 'Exfiltration', th: 'การลักลอบนำข้อมูลออก' },
-    { id: 'TA0040', name: 'Impact', th: 'การทำลายหรือเรียกค่าไถ่' },
-];
-const MitreIntelPage = ({ alerts, summary, onSelectAlert }) => {
-    const allIocs = [];
-    const seenIoc = new Set();
-    for (const a of alerts) {
-        for (const ioc of a.analysis?.ioc_results || []) {
-            const key = `${ioc.indicator_type}:${ioc.value}`;
-            if (!seenIoc.has(key)) {
-                seenIoc.add(key);
-                allIocs.push({ alert: a, ...ioc });
-            }
-        }
-    }
-    const evalMetrics = summary?.evaluation_metrics;
-    return (react_1.default.createElement("div", { className: "space-y-6" },
-        react_1.default.createElement("div", { className: "sylva-glass-card rounded-[26px] overflow-hidden" },
-            react_1.default.createElement("div", { className: "px-6 py-5 border-b border-slate-200 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/80 dark:bg-slate-900/50" },
-                react_1.default.createElement("div", null,
-                    react_1.default.createElement("div", { className: "flex items-center gap-2" },
-                        react_1.default.createElement("span", { className: "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white uppercase tracking-wider" }, "MITRE ATT&CK\u00AE Enterprise Matrix"),
-                        react_1.default.createElement("span", { className: "text-xs font-mono font-medium text-slate-600 dark:text-slate-300" }, "STIX v2.1 Automated Mapping Engine")),
-                    react_1.default.createElement("h2", { className: "text-lg font-extrabold text-slate-900 dark:text-white mt-1" }, "\u0E41\u0E1C\u0E19\u0E1C\u0E31\u0E07\u0E25\u0E33\u0E14\u0E31\u0E1A\u0E01\u0E32\u0E23\u0E42\u0E08\u0E21\u0E15\u0E35\u0E17\u0E32\u0E07\u0E44\u0E0B\u0E40\u0E1A\u0E2D\u0E23\u0E4C (Cyber Kill-Chain & Technique Coverage)")),
-                react_1.default.createElement("div", { className: "text-xs font-medium text-slate-600 dark:text-slate-300" }, "\u0E04\u0E25\u0E34\u0E01\u0E17\u0E35\u0E48\u0E01\u0E32\u0E23\u0E4C\u0E14\u0E40\u0E17\u0E04\u0E19\u0E34\u0E04\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E40\u0E1B\u0E34\u0E14\u0E14\u0E39\u0E2B\u0E25\u0E31\u0E01\u0E10\u0E32\u0E19 Log \u0E15\u0E49\u0E19\u0E17\u0E32\u0E07\u0E41\u0E25\u0E30\u0E04\u0E33\u0E15\u0E2D\u0E1A AI 5 \u0E02\u0E49\u0E2D")),
-            react_1.default.createElement("div", { className: "p-5 overflow-x-auto" },
-                react_1.default.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-9 gap-3 min-w-[1000px]" }, KILL_CHAIN_TACTICS.map((tactic, idx) => {
-                    const matchingAlerts = alerts.filter((a) => a.analysis?.mitre_mapping.some((m) => m.tactic.toLowerCase().includes(tactic.name.toLowerCase())));
-                    return (react_1.default.createElement("div", { key: tactic.id, className: "flex flex-col bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 rounded-2xl overflow-hidden" },
-                        react_1.default.createElement("div", { className: "p-3 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700/80" },
-                            react_1.default.createElement("div", { className: "flex items-center justify-between" },
-                                react_1.default.createElement("span", { className: "text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400" },
-                                    "0",
-                                    idx + 1,
-                                    " \u00B7 ",
-                                    tactic.id),
-                                react_1.default.createElement("span", { className: `text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${matchingAlerts.length > 0
-                                        ? 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-500/20 dark:text-rose-200 dark:border-rose-400/40'
-                                        : 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-700 dark:text-slate-300 dark:border-slate-600'}` }, matchingAlerts.length)),
-                            react_1.default.createElement("div", { className: "text-xs font-bold text-slate-900 dark:text-white mt-1 truncate" }, tactic.name),
-                            react_1.default.createElement("div", { className: "text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate" }, tactic.th)),
-                        react_1.default.createElement("div", { className: "p-2.5 space-y-2 flex-1" }, matchingAlerts.length === 0 ? (react_1.default.createElement("div", { className: "text-[11px] text-slate-500 dark:text-slate-400 text-center py-6 italic" }, "\u0E44\u0E21\u0E48\u0E1E\u0E1A\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C")) : (matchingAlerts.map((alert) => {
-                            const tech = alert.analysis?.mitre_mapping.find((m) => m.tactic.toLowerCase().includes(tactic.name.toLowerCase()));
-                            return (react_1.default.createElement("button", { key: alert.id, onClick: () => onSelectAlert(alert), className: "w-full text-left p-2.5 rounded-xl bg-white dark:bg-slate-800 hover:border-emerald-500 border border-slate-200 dark:border-slate-700 transition cursor-pointer group shadow-2xs" },
-                                react_1.default.createElement("div", { className: "flex items-center justify-between gap-1" },
-                                    react_1.default.createElement("span", { className: "font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400 group-hover:underline" }, tech?.technique_id),
-                                    react_1.default.createElement("span", { className: "text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300" }, alert.alert_code)),
-                                react_1.default.createElement("div", { className: "text-xs font-bold text-slate-900 dark:text-white mt-1 line-clamp-2" }, tech?.name),
-                                react_1.default.createElement("div", { className: "text-[10px] font-medium text-slate-600 dark:text-slate-300 mt-1.5 flex items-center justify-between" },
-                                    react_1.default.createElement("span", { className: "truncate" },
-                                        "@",
-                                        alert.hostname),
-                                    react_1.default.createElement("span", { className: "font-bold text-rose-600 dark:text-rose-400" },
-                                        alert.analysis?.risk_score,
-                                        " pts"))));
-                        })))));
-                })))),
-        react_1.default.createElement("div", { className: "grid grid-cols-12 gap-6" },
-            react_1.default.createElement("div", { className: "col-span-full xl:col-span-8 sylva-glass-card rounded-[26px] overflow-hidden" },
-                react_1.default.createElement("div", { className: "px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between" },
-                    react_1.default.createElement("div", null,
-                        react_1.default.createElement("h3", { className: "font-bold text-slate-900 dark:text-white" },
-                            "Module 2: Threat Intelligence IOC Database (",
-                            allIocs.length,
-                            " Indicators)"),
-                        react_1.default.createElement("p", { className: "text-xs font-medium text-slate-600 dark:text-slate-300" }, "\u0E23\u0E27\u0E1A\u0E23\u0E27\u0E21\u0E1C\u0E25\u0E01\u0E32\u0E23\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A IP Address, Domain \u0E41\u0E25\u0E30 File Hash \u0E08\u0E32\u0E01 AbuseIPDB \u0E41\u0E25\u0E30 VirusTotal"))),
-                react_1.default.createElement("div", { className: "p-4 overflow-x-auto" },
-                    react_1.default.createElement("table", { className: "w-full text-left border-collapse" },
-                        react_1.default.createElement("thead", null,
-                            react_1.default.createElement("tr", { className: "text-[11px] font-bold uppercase text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700" },
-                                react_1.default.createElement("th", { className: "py-2.5 px-3" }, "Type"),
-                                react_1.default.createElement("th", { className: "py-2.5 px-3" }, "Indicator Value"),
-                                react_1.default.createElement("th", { className: "py-2.5 px-3" }, "Reputation"),
-                                react_1.default.createElement("th", { className: "py-2.5 px-3" }, "Intel Source & Details"),
-                                react_1.default.createElement("th", { className: "py-2.5 px-3 text-right" }, "Alert"))),
-                        react_1.default.createElement("tbody", { className: "divide-y divide-slate-200 dark:divide-slate-700/70 text-xs" }, allIocs.map((ioc, idx) => (react_1.default.createElement("tr", { key: idx, onClick: () => onSelectAlert(ioc.alert), className: "hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer transition" },
-                            react_1.default.createElement("td", { className: "py-3 px-3" },
-                                react_1.default.createElement("span", { className: "uppercase font-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700" }, ioc.indicator_type)),
-                            react_1.default.createElement("td", { className: "py-3 px-3 font-mono font-bold text-slate-900 dark:text-white" }, ioc.value),
-                            react_1.default.createElement("td", { className: "py-3 px-3" },
-                                react_1.default.createElement("span", { className: `inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${ioc.reputation === 'MALICIOUS'
-                                        ? 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-500/20 dark:text-rose-200 dark:border-rose-400/40'
-                                        : ioc.reputation === 'SUSPICIOUS'
-                                            ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-400/40'
-                                            : 'bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-500/20 dark:text-sky-200 dark:border-sky-400/40'}` },
-                                    ioc.reputation,
-                                    " (",
-                                    ioc.confidence_score,
-                                    "%)")),
-                            react_1.default.createElement("td", { className: "py-3 px-3 max-w-md" },
-                                react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-1.5 font-bold text-slate-900 dark:text-white" },
-                                    react_1.default.createElement("span", null, ioc.source),
-                                    ioc.source_tier && (react_1.default.createElement("span", { className: "px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-[10px] text-slate-700 dark:text-slate-300" }, ioc.source_tier))),
-                                react_1.default.createElement("div", { className: "text-[11px] text-slate-600 dark:text-slate-300 truncate" }, ioc.details),
-                                ioc.checked_at && (react_1.default.createElement("div", { className: "text-[10px] font-mono text-slate-500 dark:text-slate-400" },
-                                    "Checked: ",
-                                    ioc.checked_at))),
-                            react_1.default.createElement("td", { className: "py-3 px-3 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400" },
-                                ioc.alert.alert_code,
-                                " ->")))))))),
-            react_1.default.createElement("div", { className: "col-span-full xl:col-span-4 sylva-glass-card rounded-[26px] p-5 flex flex-col justify-between space-y-4" },
-                react_1.default.createElement("div", null,
-                    react_1.default.createElement("span", { className: "text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400" }, "Section 6: Empirical Evaluation Metrics"),
-                    react_1.default.createElement("h3", { className: "text-base font-bold text-slate-900 dark:text-white mt-1" }, "\u0E15\u0E32\u0E23\u0E32\u0E07 Confusion Matrix & \u0E04\u0E27\u0E32\u0E21\u0E41\u0E21\u0E48\u0E19\u0E22\u0E33\u0E23\u0E30\u0E1A\u0E1A"),
-                    react_1.default.createElement("p", { className: "text-xs font-medium text-slate-600 dark:text-slate-300 mt-1" }, evalMetrics?.dataset_name
-                        ? `Dataset: ${evalMetrics.dataset_name} (${evalMetrics.matched_samples ?? 0} samples)`
-                        : 'วัดผลเทียบกับ Ground-Truth Dataset ใน Workspace ปัจจุบัน'),
-                    evalMetrics?.evaluation_engine_label && (react_1.default.createElement("div", { className: "mt-2 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-400/30 text-[11px] font-bold text-amber-900 dark:text-amber-200" },
-                        "Engine: ",
-                        evalMetrics.evaluation_engine_label)),
-                    react_1.default.createElement("div", { className: "grid grid-cols-2 gap-3 mt-4" },
-                        react_1.default.createElement("div", { className: "p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-400/30 text-center" },
-                            react_1.default.createElement("div", { className: "text-[11px] font-bold text-emerald-800 dark:text-emerald-300 uppercase" }, "True Positive (TP)"),
-                            react_1.default.createElement("div", { className: "text-2xl font-extrabold text-slate-900 dark:text-white mt-1" }, evalMetrics?.confusion_matrix?.tp ?? 0),
-                            react_1.default.createElement("div", { className: "text-[10px] font-medium text-slate-600 dark:text-slate-300" }, "\u0E15\u0E23\u0E27\u0E08\u0E08\u0E31\u0E1A\u0E20\u0E31\u0E22\u0E04\u0E38\u0E01\u0E04\u0E32\u0E21\u0E08\u0E23\u0E34\u0E07\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07")),
-                        react_1.default.createElement("div", { className: "p-3.5 rounded-2xl bg-sky-50 dark:bg-sky-500/15 border border-sky-300 dark:border-sky-400/30 text-center" },
-                            react_1.default.createElement("div", { className: "text-[11px] font-bold text-sky-800 dark:text-sky-300 uppercase" }, "True Negative (TN)"),
-                            react_1.default.createElement("div", { className: "text-2xl font-extrabold text-slate-900 dark:text-white mt-1" }, evalMetrics?.confusion_matrix?.tn ?? 0),
-                            react_1.default.createElement("div", { className: "text-[10px] font-medium text-slate-600 dark:text-slate-300" }, "\u0E04\u0E31\u0E14\u0E01\u0E23\u0E2D\u0E07\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E1B\u0E01\u0E15\u0E34\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07")),
-                        react_1.default.createElement("div", { className: "p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-center" },
-                            react_1.default.createElement("div", { className: "text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase" }, "False Positive (FP)"),
-                            react_1.default.createElement("div", { className: "text-2xl font-extrabold text-slate-900 dark:text-white mt-1" }, evalMetrics?.confusion_matrix?.fp ?? 0),
-                            react_1.default.createElement("div", { className: "text-[10px] font-medium text-slate-600 dark:text-slate-300" }, "\u0E41\u0E08\u0E49\u0E07\u0E40\u0E15\u0E37\u0E2D\u0E19\u0E25\u0E27\u0E07")),
-                        react_1.default.createElement("div", { className: "p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-center" },
-                            react_1.default.createElement("div", { className: "text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase" }, "False Negative (FN)"),
-                            react_1.default.createElement("div", { className: "text-2xl font-extrabold text-slate-900 dark:text-white mt-1" }, evalMetrics?.confusion_matrix?.fn ?? 0),
-                            react_1.default.createElement("div", { className: "text-[10px] font-medium text-slate-600 dark:text-slate-300" }, "\u0E20\u0E31\u0E22\u0E04\u0E38\u0E01\u0E04\u0E32\u0E21\u0E2B\u0E25\u0E38\u0E14\u0E23\u0E2D\u0E14")))),
-                react_1.default.createElement("div", { className: "p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5" }, evalMetrics?.available ? (react_1.default.createElement(react_1.default.Fragment, null,
-                    react_1.default.createElement("div", { className: "flex justify-between" },
-                        react_1.default.createElement("span", { className: "font-medium text-slate-700 dark:text-slate-300" }, "Precision / Recall / F1:"),
-                        react_1.default.createElement("span", { className: "font-bold text-emerald-700 dark:text-emerald-400" },
-                            evalMetrics.precision,
-                            "% / ",
-                            evalMetrics.recall,
-                            "% / ",
-                            evalMetrics.f1_score,
-                            "%")),
-                    react_1.default.createElement("div", { className: "flex justify-between" },
-                        react_1.default.createElement("span", { className: "font-medium text-slate-700 dark:text-slate-300" }, "False Positive Rate (FPR):"),
-                        react_1.default.createElement("span", { className: "font-bold text-slate-900 dark:text-white" },
-                            evalMetrics.false_positive_rate ?? 0,
-                            "%")),
-                    react_1.default.createElement("div", { className: "flex justify-between" },
-                        react_1.default.createElement("span", { className: "font-medium text-slate-700 dark:text-slate-300" }, "Severity Accuracy:"),
-                        react_1.default.createElement("span", { className: "font-bold text-slate-900 dark:text-white" },
-                            evalMetrics.severity_accuracy,
-                            "%")),
-                    react_1.default.createElement("div", { className: "flex justify-between" },
-                        react_1.default.createElement("span", { className: "font-medium text-slate-700 dark:text-slate-300" }, "MITRE Mapping Accuracy:"),
-                        react_1.default.createElement("span", { className: "font-bold text-sky-700 dark:text-sky-400" },
-                            evalMetrics.mitre_mapping_accuracy,
-                            "%")))) : (react_1.default.createElement("div", { className: "text-slate-600 dark:text-slate-300 text-[11px]" }, "\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35 Alert \u0E17\u0E35\u0E48\u0E15\u0E23\u0E07\u0E01\u0E31\u0E1A\u0E0A\u0E38\u0E14 Ground Truth \u0E43\u0E19\u0E2B\u0E49\u0E2D\u0E07\u0E1B\u0E31\u0E08\u0E08\u0E38\u0E1A\u0E31\u0E19 (\u0E15\u0E31\u0E27\u0E40\u0E25\u0E02\u0E08\u0E30\u0E04\u0E33\u0E19\u0E27\u0E13\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E40\u0E21\u0E37\u0E48\u0E2D\u0E42\u0E2B\u0E25\u0E14 Dataset \u0E17\u0E35\u0E48\u0E21\u0E35 Ground Truth \u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19 \u0E44\u0E21\u0E48\u0E41\u0E2A\u0E14\u0E07\u0E04\u0E48\u0E32\u0E08\u0E33\u0E25\u0E2D\u0E07)")))))));
-};
-exports.MitreIntelPage = MitreIntelPage;
-
-});
 defineMod("./pages/ReportsPage", function(module, exports, require) {
 "use strict";
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
@@ -25189,18 +23633,10 @@ const lucide_react_1 = require("lucide-react");
 const SeverityBadge_1 = require("../components/SeverityBadge");
 const reportExporter_1 = require("../utils/reportExporter");
 const formatDateTime_1 = require("../utils/formatDateTime");
-const ReportsPage = ({ summary, alerts, onFinishAndClearTemp, onSelectAlert, }) => {
+const ReportsPage = ({ summary, alerts, onSelectAlert, }) => {
     const [filterMode, setFilterMode] = (0, react_1.useState)('approved_only');
     const [reportCategory, setReportCategory] = (0, react_1.useState)('ALL');
-    const [exportHistory, setExportHistory] = (0, react_1.useState)([
-        {
-            id: 'EXP-0001',
-            timestamp: (0, formatDateTime_1.formatThaiDateTime)(new Date()),
-            format: 'PDF',
-            title: 'รายงานสรุปเหตุการณ์และวิธีแก้ไขเบื้องต้น',
-            count: alerts.length,
-        },
-    ]);
+    const [exportHistory, setExportHistory] = (0, react_1.useState)([]);
     if (!summary)
         return null;
     const filteredByTimeAlerts = (0, react_1.useMemo)(() => {
@@ -25210,7 +23646,7 @@ const ReportsPage = ({ summary, alerts, onFinishAndClearTemp, onSelectAlert, }) 
                 return sev === 'CRITICAL' || sev === 'HIGH';
             }
             if (reportCategory === 'APPROVED') {
-                return a.status === 'APPROVED' || a.status === 'ESCALATED';
+                return a.status !== 'PENDING_REVIEW';
             }
             return true;
         });
@@ -25235,10 +23671,9 @@ const ReportsPage = ({ summary, alerts, onFinishAndClearTemp, onSelectAlert, }) 
             ...prev,
         ]);
     };
-    const approvedAlerts = filteredByTimeAlerts.filter((a) => a.status === 'APPROVED' || a.status === 'ESCALATED');
-    const displayedRemediationAlerts = filterMode === 'approved_only' && approvedAlerts.length > 0
-        ? approvedAlerts
-        : filteredByTimeAlerts;
+    const isAlertReviewed = (a) => a.status !== 'PENDING_REVIEW';
+    const reviewedAlerts = filteredByTimeAlerts.filter(isAlertReviewed);
+    const displayedRemediationAlerts = filterMode === 'approved_only' ? reviewedAlerts : filteredByTimeAlerts;
     return (react_1.default.createElement("div", { className: "space-y-6 pt-1" },
         react_1.default.createElement("div", { className: "sylva-glass-card rounded-[26px] p-6 space-y-4" },
             react_1.default.createElement("div", { className: "min-w-0" },
@@ -25255,57 +23690,53 @@ const ReportsPage = ({ summary, alerts, onFinishAndClearTemp, onSelectAlert, }) 
                             alerts.length,
                             ")"),
                         react_1.default.createElement("option", { value: "HIGH_RISK" }, "\u0E1B\u0E23\u0E30\u0E40\u0E20\u0E17\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25: \u0E40\u0E09\u0E1E\u0E32\u0E30\u0E04\u0E27\u0E32\u0E21\u0E40\u0E2A\u0E35\u0E48\u0E22\u0E07\u0E2A\u0E39\u0E07 (Critical / High)"),
-                        react_1.default.createElement("option", { value: "APPROVED" }, "\u0E1B\u0E23\u0E30\u0E40\u0E20\u0E17\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25: \u0E40\u0E09\u0E1E\u0E32\u0E30\u0E17\u0E35\u0E48\u0E22\u0E37\u0E19\u0E22\u0E31\u0E19\u0E1C\u0E25\u0E41\u0E25\u0E49\u0E27 (Approved)"))),
+                        react_1.default.createElement("option", { value: "APPROVED" }, "\u0E1B\u0E23\u0E30\u0E40\u0E20\u0E17\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25: \u0E40\u0E09\u0E1E\u0E32\u0E30\u0E17\u0E35\u0E48\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A/\u0E14\u0E33\u0E40\u0E19\u0E34\u0E19\u0E01\u0E32\u0E23\u0E41\u0E25\u0E49\u0E27 (Reviewed)"))),
                 react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2.5" },
-                    react_1.default.createElement("button", { onClick: () => {
-                            const hasApproved = approvedAlerts.length > 0;
-                            const targetList = hasApproved ? approvedAlerts : filteredByTimeAlerts;
-                            const title = hasApproved
-                                ? `รายงานเหตุการณ์ที่อนุมัติแล้วพร้อมวิธีแก้ไข (${approvedAlerts.length} รายการ)`
-                                : `รายงานสรุปการวิเคราะห์และแนวทางตรวจสอบแก้ไข (${filteredByTimeAlerts.length} รายการ)`;
-                            recordExport('PDF', title, targetList.length);
-                            (0, reportExporter_1.exportPrintableRemediationReport)(targetList, title, summary);
-                        }, className: "inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap" },
-                        react_1.default.createElement(lucide_react_1.Printer, { className: "w-4 h-4 shrink-0" }),
-                        approvedAlerts.length > 0
-                            ? 'ส่งออก Report ที่อนุมัติพร้อมวิธีแก้ไข (PDF)'
-                            : 'ส่งออก Report พร้อมแนวทางตรวจสอบ (PDF)'),
-                    react_1.default.createElement("button", { onClick: () => {
-                            const hasApproved = approvedAlerts.length > 0;
-                            const targetList = hasApproved ? approvedAlerts : filteredByTimeAlerts;
-                            const exportPrefix = hasApproved
-                                ? 'SentinelAI-Approved-Remediation-Report'
-                                : 'SentinelAI-Recommended-Remediation-Report';
-                            recordExport('CSV', `${exportPrefix}.xls`, targetList.length);
-                            (0, reportExporter_1.exportAlertsToCSV)(targetList, exportPrefix);
-                        }, className: "inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap" },
-                        react_1.default.createElement(lucide_react_1.Download, { className: "w-4 h-4 shrink-0" }),
-                        "Export Excel \u0E15\u0E32\u0E23\u0E32\u0E07\u0E2A\u0E35\u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E41\u0E19\u0E27\u0E17\u0E32\u0E07\u0E41\u0E01\u0E49\u0E44\u0E02 (.xls)"),
-                    react_1.default.createElement("button", { onClick: () => {
-                            const title = `รายงานสรุปเหตุการณ์ภัยคุกคามทั้งหมด (${filteredByTimeAlerts.length} รายการ)`;
-                            recordExport('PDF', title, filteredByTimeAlerts.length);
-                            (0, reportExporter_1.exportPrintableRemediationReport)(filteredByTimeAlerts, title, summary);
-                        }, className: "inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-bold border border-slate-600 transition cursor-pointer whitespace-nowrap" },
-                        react_1.default.createElement(lucide_react_1.Printer, { className: "w-4 h-4 shrink-0" }),
-                        "Export \u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E23\u0E27\u0E21\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14 (PDF)"),
-                    onFinishAndClearTemp && (react_1.default.createElement("button", { type: "button", onClick: onFinishAndClearTemp, className: "inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap" },
-                        react_1.default.createElement(lucide_react_1.Trash2, { className: "w-4 h-4 shrink-0" }),
-                        "\u0E2A\u0E34\u0E49\u0E19\u0E2A\u0E38\u0E14 Session \u0E41\u0E25\u0E30\u0E25\u0E1A\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E0A\u0E31\u0E48\u0E27\u0E04\u0E23\u0E32\u0E27 (End Session)"))))),
+                    react_1.default.createElement("button", { type: "button", disabled: reviewedAlerts.length === 0, title: reviewedAlerts.length === 0
+                            ? 'ยังไม่มีรายการที่ตรวจสอบ/ดำเนินการ — ต้องตัดสินใจในหน้า Analyst Review ก่อนส่งออกรายงาน'
+                            : 'ส่งออกรายงานเฉพาะเหตุการณ์ที่ตรวจสอบ/ดำเนินการแล้วเป็น PDF', onClick: () => {
+                            if (reviewedAlerts.length === 0)
+                                return;
+                            const title = `รายงานเหตุการณ์ที่ตรวจสอบและดำเนินการแล้ว (${reviewedAlerts.length} รายการ)`;
+                            recordExport('PDF', title, reviewedAlerts.length);
+                            (0, reportExporter_1.exportPrintableRemediationReport)(reviewedAlerts, title, summary);
+                        }, className: `inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-extrabold shadow-sm transition whitespace-nowrap ${reviewedAlerts.length > 0
+                            ? 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
+                            : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-300 dark:border-slate-700 cursor-not-allowed'}` },
+                        reviewedAlerts.length > 0 ? (react_1.default.createElement(lucide_react_1.Printer, { className: "w-4 h-4 shrink-0" })) : (react_1.default.createElement(lucide_react_1.Lock, { className: "w-4 h-4 shrink-0" })),
+                        "\u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01 Report \u0E17\u0E35\u0E48\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E41\u0E25\u0E49\u0E27 (",
+                        reviewedAlerts.length,
+                        ") (PDF)"),
+                    react_1.default.createElement("button", { type: "button", disabled: reviewedAlerts.length === 0, title: reviewedAlerts.length === 0
+                            ? 'ยังไม่มีรายการที่ตรวจสอบ/ดำเนินการ — ต้องตัดสินใจในหน้า Analyst Review ก่อนส่งออกรายงาน'
+                            : 'ส่งออกรายการที่ตรวจสอบ/ดำเนินการแล้วเป็นไฟล์ Excel (.xls)', onClick: () => {
+                            if (reviewedAlerts.length === 0)
+                                return;
+                            const exportPrefix = 'SentinelAI-Reviewed-Remediation-Report';
+                            recordExport('CSV', `${exportPrefix}.xls`, reviewedAlerts.length);
+                            (0, reportExporter_1.exportAlertsToCSV)(reviewedAlerts, exportPrefix);
+                        }, className: `inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-extrabold shadow-sm transition whitespace-nowrap ${reviewedAlerts.length > 0
+                            ? 'bg-sky-600 hover:bg-sky-500 text-white cursor-pointer'
+                            : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-300 dark:border-slate-700 cursor-not-allowed'}` },
+                        reviewedAlerts.length > 0 ? (react_1.default.createElement(lucide_react_1.Download, { className: "w-4 h-4 shrink-0" })) : (react_1.default.createElement(lucide_react_1.Lock, { className: "w-4 h-4 shrink-0" })),
+                        "Export Excel \u0E17\u0E35\u0E48\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E41\u0E25\u0E49\u0E27 (",
+                        reviewedAlerts.length,
+                        ") (.xls)")))),
         react_1.default.createElement("div", { className: "sylva-glass-card rounded-[26px] p-6 space-y-5 border-2 border-emerald-500/40" },
             react_1.default.createElement("div", { className: "space-y-3 border-b border-slate-200 dark:border-slate-700/80 pb-4" },
                 react_1.default.createElement("div", { className: "min-w-0" },
                     react_1.default.createElement("div", { className: "flex items-center gap-2" },
                         react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" }),
-                        react_1.default.createElement("h3", { className: "text-lg font-extrabold text-slate-900 dark:text-white leading-snug" }, approvedAlerts.length > 0 && filterMode === 'approved_only'
-                            ? 'รายการที่อนุมัติแล้ว พร้อมแนวทางแก้ไข (Approved Remediation Reports)'
+                        react_1.default.createElement("h3", { className: "text-lg font-extrabold text-slate-900 dark:text-white leading-snug" }, reviewedAlerts.length > 0 && filterMode === 'approved_only'
+                            ? 'รายการที่ตรวจสอบและดำเนินการแล้ว (Reviewed Incident Reports)'
                             : 'รายการรายงานเหตุการณ์และแนวทางตรวจสอบแก้ไข (Investigation & Remediation Reports)')),
-                    react_1.default.createElement("p", { className: "text-sm text-slate-600 dark:text-slate-300 mt-1" }, "\u0E41\u0E2A\u0E14\u0E07\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E17\u0E35\u0E48\u0E1C\u0E48\u0E32\u0E19\u0E01\u0E32\u0E23\u0E2D\u0E19\u0E38\u0E21\u0E31\u0E15\u0E34 \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E02\u0E31\u0E49\u0E19\u0E15\u0E2D\u0E19\u0E27\u0E34\u0E18\u0E35\u0E41\u0E01\u0E49\u0E44\u0E02 (Remediation Steps) \u0E41\u0E25\u0E30\u0E1B\u0E38\u0E48\u0E21\u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01\u0E40\u0E1B\u0E47\u0E19\u0E44\u0E1F\u0E25\u0E4C Report \u0E41\u0E22\u0E01\u0E23\u0E32\u0E22\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E44\u0E14\u0E49\u0E17\u0E31\u0E19\u0E17\u0E35")),
+                    react_1.default.createElement("p", { className: "text-sm text-slate-600 dark:text-slate-300 mt-1" }, "\u0E41\u0E2A\u0E14\u0E07\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E17\u0E35\u0E48 Analyst \u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A/\u0E15\u0E31\u0E14\u0E2A\u0E34\u0E19\u0E43\u0E08\u0E41\u0E25\u0E49\u0E27 (Approved, Rejected \u0E2B\u0E23\u0E37\u0E2D Escalated) \u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E1B\u0E38\u0E48\u0E21\u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01\u0E40\u0E1B\u0E47\u0E19\u0E44\u0E1F\u0E25\u0E4C Report \u0E41\u0E22\u0E01\u0E23\u0E32\u0E22\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E44\u0E14\u0E49\u0E17\u0E31\u0E19\u0E17\u0E35")),
                 react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
                     react_1.default.createElement("button", { onClick: () => setFilterMode('approved_only'), className: `px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer whitespace-nowrap ${filterMode === 'approved_only'
                             ? 'bg-emerald-600 text-white border-emerald-600'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'}` },
-                        "\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E17\u0E35\u0E48\u0E2D\u0E19\u0E38\u0E21\u0E31\u0E15\u0E34\u0E41\u0E25\u0E49\u0E27 (",
-                        approvedAlerts.length,
+                        "\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E17\u0E35\u0E48\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A/\u0E14\u0E33\u0E40\u0E19\u0E34\u0E19\u0E01\u0E32\u0E23\u0E41\u0E25\u0E49\u0E27 (",
+                        reviewedAlerts.length,
                         ")"),
                     react_1.default.createElement("button", { onClick: () => setFilterMode('all'), className: `px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer whitespace-nowrap ${filterMode === 'all'
                             ? 'bg-emerald-600 text-white border-emerald-600'
@@ -25313,11 +23744,14 @@ const ReportsPage = ({ summary, alerts, onFinishAndClearTemp, onSelectAlert, }) 
                         "\u0E41\u0E2A\u0E14\u0E07\u0E17\u0E38\u0E01\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E27\u0E34\u0E18\u0E35\u0E41\u0E01\u0E49\u0E44\u0E02 (",
                         alerts.length,
                         ")"))),
-            filterMode === 'approved_only' && approvedAlerts.length === 0 && (react_1.default.createElement("div", { className: "p-4 rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-400/30 text-sm font-medium text-amber-900 dark:text-amber-200" }, "\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E17\u0E35\u0E48\u0E01\u0E14 Approve \u0E43\u0E19\u0E2B\u0E19\u0E49\u0E32 Analyst Review \u0E23\u0E30\u0E1A\u0E1A\u0E08\u0E36\u0E07\u0E41\u0E2A\u0E14\u0E07\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14\u0E1E\u0E23\u0E49\u0E2D\u0E21\u0E27\u0E34\u0E18\u0E35\u0E41\u0E01\u0E49\u0E44\u0E02\u0E14\u0E49\u0E32\u0E19\u0E25\u0E48\u0E32\u0E07\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E43\u0E2B\u0E49\u0E04\u0E38\u0E13\u0E2A\u0E32\u0E21\u0E32\u0E23\u0E16\u0E17\u0E14\u0E25\u0E2D\u0E07\u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01 Report \u0E44\u0E14\u0E49\u0E17\u0E31\u0E19\u0E17\u0E35")),
+            filterMode === 'approved_only' && reviewedAlerts.length === 0 && (react_1.default.createElement("div", { className: "p-5 rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-400/30 text-sm font-semibold text-amber-900 dark:text-amber-200 flex items-center gap-2.5" },
+                react_1.default.createElement(lucide_react_1.Lock, { className: "w-5 h-5 shrink-0 text-amber-700 dark:text-amber-300" }),
+                react_1.default.createElement("span", null, "\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E17\u0E35\u0E48\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E2B\u0E23\u0E37\u0E2D\u0E14\u0E33\u0E40\u0E19\u0E34\u0E19\u0E01\u0E32\u0E23 \u2014 \u0E01\u0E23\u0E38\u0E13\u0E32\u0E15\u0E31\u0E14\u0E2A\u0E34\u0E19\u0E43\u0E08\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E43\u0E19\u0E2B\u0E19\u0E49\u0E32 Analyst Review (\u0E2D\u0E19\u0E38\u0E21\u0E31\u0E15\u0E34, \u0E1B\u0E0F\u0E34\u0E40\u0E2A\u0E18 \u0E2B\u0E23\u0E37\u0E2D Escalate) \u0E01\u0E48\u0E2D\u0E19\u0E08\u0E36\u0E07\u0E08\u0E30\u0E2A\u0E32\u0E21\u0E32\u0E23\u0E16\u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01 Report \u0E44\u0E14\u0E49"))),
             react_1.default.createElement("div", { className: "space-y-4" }, displayedRemediationAlerts.map((a) => {
                 const an = a.analysis;
                 if (!an)
                     return null;
+                const isReviewed = isAlertReviewed(a);
                 const latestAudit = a.audit_logs && a.audit_logs.length > 0 ? a.audit_logs[0] : null;
                 return (react_1.default.createElement("div", { key: a.id, className: "p-5 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 space-y-4 overflow-hidden" },
                     react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3" },
@@ -25343,13 +23777,23 @@ const ReportsPage = ({ summary, alerts, onFinishAndClearTemp, onSelectAlert, }) 
                                 react_1.default.createElement("strong", null,
                                     an.risk_score,
                                     "/100"))),
-                        react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2 shrink-0" },
-                            react_1.default.createElement("button", { onClick: () => (0, reportExporter_1.exportPrintableRemediationReport)([a], `รายงานการอนุมัติและวิธีแก้ไขเหตุการณ์ (${a.alert_code} — ${an.incident_type})`), className: "inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs transition cursor-pointer whitespace-nowrap" },
+                        react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2 shrink-0" }, isReviewed ? (react_1.default.createElement(react_1.default.Fragment, null,
+                            react_1.default.createElement("button", { onClick: () => {
+                                    const title = `รายงานผลการตรวจสอบและวิธีแก้ไขเหตุการณ์ (${a.alert_code} — ${an.incident_type})`;
+                                    recordExport('PDF', title, 1);
+                                    (0, reportExporter_1.exportPrintableRemediationReport)([a], title, summary);
+                                }, className: "inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs transition cursor-pointer whitespace-nowrap" },
                                 react_1.default.createElement(lucide_react_1.Printer, { className: "w-3.5 h-3.5 shrink-0" }),
                                 "Download PDF"),
-                            react_1.default.createElement("button", { onClick: () => (0, reportExporter_1.exportAlertsToCSV)([a], `SentinelAI-Report-${a.alert_code}`), className: "inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold border border-slate-300 dark:border-slate-600 transition cursor-pointer whitespace-nowrap" },
+                            react_1.default.createElement("button", { onClick: () => {
+                                    const prefix = `SentinelAI-Report-${a.alert_code}`;
+                                    recordExport('CSV', `${prefix}.csv`, 1);
+                                    (0, reportExporter_1.exportAlertsToCSV)([a], prefix);
+                                }, className: "inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold border border-slate-300 dark:border-slate-600 transition cursor-pointer whitespace-nowrap" },
                                 react_1.default.createElement(lucide_react_1.Download, { className: "w-3.5 h-3.5 shrink-0" }),
-                                "CSV"))),
+                                "CSV"))) : (react_1.default.createElement("span", { title: "\u0E15\u0E49\u0E2D\u0E07\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E41\u0E25\u0E30\u0E15\u0E31\u0E14\u0E2A\u0E34\u0E19\u0E43\u0E08\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E19\u0E35\u0E49\u0E43\u0E19\u0E2B\u0E19\u0E49\u0E32 Analyst Review \u0E01\u0E48\u0E2D\u0E19\u0E08\u0E36\u0E07\u0E08\u0E30\u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01 Report \u0E44\u0E14\u0E49", className: "inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700 text-xs font-bold whitespace-nowrap select-none" },
+                            react_1.default.createElement(lucide_react_1.Lock, { className: "w-3.5 h-3.5 shrink-0" }),
+                            "\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A \u2014 \u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01 Report \u0E44\u0E21\u0E48\u0E44\u0E14\u0E49")))),
                     react_1.default.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-12 gap-4" },
                         react_1.default.createElement("div", { className: "lg:col-span-5 space-y-2.5" },
                             react_1.default.createElement("div", { className: "text-xs font-extrabold uppercase text-slate-500 dark:text-slate-400" }, "\u0E2A\u0E23\u0E38\u0E1B\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E41\u0E25\u0E30\u0E1C\u0E25\u0E01\u0E32\u0E23\u0E2D\u0E19\u0E38\u0E21\u0E31\u0E15\u0E34"),
@@ -25366,7 +23810,7 @@ const ReportsPage = ({ summary, alerts, onFinishAndClearTemp, onSelectAlert, }) 
                                     latestAudit.comment),
                                 react_1.default.createElement("div", { className: "text-[11px] font-mono text-emerald-700 dark:text-emerald-300" },
                                     "\u0E40\u0E27\u0E25\u0E32: ",
-                                    (0, formatDateTime_1.formatThaiDateTime)(latestAudit.created_at)))) : (react_1.default.createElement("div", { className: "p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300" }, "\u0E2A\u0E16\u0E32\u0E19\u0E30: \u0E23\u0E2D\u0E01\u0E32\u0E23\u0E2D\u0E19\u0E38\u0E21\u0E31\u0E15\u0E34\u0E08\u0E32\u0E01 Analyst (\u0E2A\u0E32\u0E21\u0E32\u0E23\u0E16\u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01\u0E41\u0E19\u0E27\u0E17\u0E32\u0E07\u0E41\u0E01\u0E49\u0E44\u0E02\u0E40\u0E1A\u0E37\u0E49\u0E2D\u0E07\u0E15\u0E49\u0E19\u0E44\u0E14\u0E49\u0E17\u0E31\u0E19\u0E17\u0E35)"))),
+                                    (0, formatDateTime_1.formatThaiDateTime)(latestAudit.created_at)))) : (react_1.default.createElement("div", { className: "p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300" }, "\u0E2A\u0E16\u0E32\u0E19\u0E30: \u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E1C\u0E48\u0E32\u0E19\u0E01\u0E32\u0E23\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A/\u0E15\u0E31\u0E14\u0E2A\u0E34\u0E19\u0E43\u0E08\u0E08\u0E32\u0E01 Analyst (\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E2A\u0E32\u0E21\u0E32\u0E23\u0E16\u0E2A\u0E48\u0E07\u0E2D\u0E2D\u0E01 Report \u0E44\u0E14\u0E49)"))),
                         react_1.default.createElement("div", { className: "lg:col-span-7 space-y-2" },
                             react_1.default.createElement("div", { className: "text-xs font-extrabold uppercase text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5" },
                                 react_1.default.createElement(lucide_react_1.Wrench, { className: "w-4 h-4" }),
@@ -25675,353 +24119,6 @@ const SecurityAlertsPage = ({ alerts, selectedAlert, onSelectAlert, severityFilt
 exports.SecurityAlertsPage = SecurityAlertsPage;
 
 });
-defineMod("./pages/WorkspaceManagementPage", function(module, exports, require) {
-"use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || function (mod) {
-    if (mod && mod.__esModule) return mod;
-    var result = {};
-    if (mod != null) for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
-    __setModuleDefault(result, mod);
-    return result;
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.WorkspaceManagementPage = void 0;
-const react_1 = __importStar(require("react"));
-const lucide_react_1 = require("lucide-react");
-const api_1 = require("../services/api");
-const WorkspaceManagementPage = ({ workspaces, activeWorkspace, currentUser, onSelectWorkspace, onWorkspacesChanged, onLogoutEmail, }) => {
-    const [newName, setNewName] = (0, react_1.useState)('');
-    const [creatingRoom, setCreatingRoom] = (0, react_1.useState)(false);
-    const [inviteEmail, setInviteEmail] = (0, react_1.useState)('');
-    const [inviteRole, setInviteRole] = (0, react_1.useState)('ANALYST');
-    const [inviting, setInviting] = (0, react_1.useState)(false);
-    const [members, setMembers] = (0, react_1.useState)([]);
-    const [myInvites, setMyInvites] = (0, react_1.useState)([]);
-    const [roomPendingInvites, setRoomPendingInvites] = (0, react_1.useState)([]);
-    const [feedback, setFeedback] = (0, react_1.useState)(null);
-    const myRooms = workspaces.filter((w) => w.current_user_role !== 'NOT_MEMBER');
-    const isOwner = activeWorkspace?.current_user_role === 'OWNER';
-    const loadRoomDetails = (0, react_1.useCallback)(async () => {
-        try {
-            const myPending = await (0, api_1.fetchMyPendingInvitations)(currentUser.email);
-            setMyInvites(myPending);
-            if (activeWorkspace && activeWorkspace.current_user_role !== 'NOT_MEMBER') {
-                const memList = await (0, api_1.fetchWorkspaceMembers)(activeWorkspace.id, currentUser.email);
-                setMembers(memList);
-                if (activeWorkspace.current_user_role === 'OWNER') {
-                    const invList = await (0, api_1.fetchWorkspaceInvitations)(activeWorkspace.id, currentUser.email);
-                    setRoomPendingInvites(invList.filter((i) => i.status === 'PENDING'));
-                }
-                else {
-                    setRoomPendingInvites([]);
-                }
-            }
-        }
-        catch {
-            // ignore
-        }
-    }, [activeWorkspace, currentUser.email]);
-    (0, react_1.useEffect)(() => {
-        loadRoomDetails();
-    }, [loadRoomDetails]);
-    // 1. กดรับคำเชิญเข้าห้องในคลิกเดียว
-    const handleAcceptInvite = async (inv) => {
-        setFeedback(null);
-        try {
-            const res = await (0, api_1.acceptWorkspaceInvitation)({
-                token: inv.token,
-                email: currentUser.email,
-            });
-            setFeedback({
-                type: 'success',
-                text: `เข้าร่วมห้อง "${res.workspace_name}" (${res.workspace_code}) ในสิทธิ์ ${res.role} สำเร็จ!`,
-            });
-            await loadRoomDetails();
-            onWorkspacesChanged();
-        }
-        catch (err) {
-            setFeedback({
-                type: 'error',
-                text: err instanceof Error ? err.message : 'ไม่สามารถเข้าร่วมห้องได้',
-            });
-        }
-    };
-    // 3. สร้างห้องใหม่
-    const handleCreateRoom = async (e) => {
-        e.preventDefault();
-        if (!newName.trim())
-            return;
-        setFeedback(null);
-        try {
-            setCreatingRoom(true);
-            const created = await (0, api_1.createWorkspace)({
-                name: newName.trim(),
-                owner_email: currentUser.email,
-            });
-            setNewName('');
-            setFeedback({
-                type: 'success',
-                text: `สร้างห้องใหม่ "${created.name}" (${created.workspace_code}) สำเร็จ คุณเป็นเจ้าของห้อง (OWNER)`,
-            });
-            onWorkspacesChanged(created);
-        }
-        catch (err) {
-            setFeedback({
-                type: 'error',
-                text: err instanceof Error ? err.message : 'ไม่สามารถสร้างห้องได้',
-            });
-        }
-        finally {
-            setCreatingRoom(false);
-        }
-    };
-    // 4. เชิญเพื่อนเข้าห้องด้วยอีเมล
-    const handleInviteMember = async (e) => {
-        e.preventDefault();
-        if (!activeWorkspace || !inviteEmail.trim())
-            return;
-        setFeedback(null);
-        try {
-            setInviting(true);
-            const created = await (0, api_1.createWorkspaceInvitation)(activeWorkspace.id, {
-                invited_email: inviteEmail.trim(),
-                role: inviteRole,
-                expires_in_hours: 72,
-            }, currentUser.email);
-            setInviteEmail('');
-            setFeedback({
-                type: 'success',
-                text: `ส่งคำเชิญเข้าห้อง ${activeWorkspace.workspace_code} ไปยัง ${created.invited_email} (${created.role}) แล้ว — เมื่ออีกฝ่ายล็อกอินด้วยอีเมลนั้น จะมีปุ่มกดเข้าห้องทันที`,
-            });
-            await loadRoomDetails();
-            onWorkspacesChanged();
-        }
-        catch (err) {
-            setFeedback({
-                type: 'error',
-                text: err instanceof Error ? err.message : 'ไม่สามารถเชิญสมาชิกได้',
-            });
-        }
-        finally {
-            setInviting(false);
-        }
-    };
-    // 5. เปลี่ยนสิทธิ์สมาชิกในห้อง
-    const handleChangeMemberRole = async (mem, newRole) => {
-        if (!activeWorkspace)
-            return;
-        setFeedback(null);
-        try {
-            await (0, api_1.updateWorkspaceMember)(activeWorkspace.id, mem.id, { role: newRole }, currentUser.email);
-            setFeedback({
-                type: 'success',
-                text: `เปลี่ยนสิทธิ์ของ ${mem.email} เป็น ${newRole} เรียบร้อยแล้ว`,
-            });
-            await loadRoomDetails();
-            onWorkspacesChanged();
-        }
-        catch (err) {
-            setFeedback({
-                type: 'error',
-                text: err instanceof Error ? err.message : 'ไม่สามารถเปลี่ยนสิทธิ์ได้',
-            });
-        }
-    };
-    // 6. ลบสมาชิกออกจากห้อง
-    const handleRemoveMember = async (mem) => {
-        if (!activeWorkspace)
-            return;
-        setFeedback(null);
-        try {
-            await (0, api_1.removeWorkspaceMember)(activeWorkspace.id, mem.id, currentUser.email);
-            setFeedback({
-                type: 'success',
-                text: `ลบ ${mem.email} ออกจากห้อง ${activeWorkspace.workspace_code} แล้ว`,
-            });
-            await loadRoomDetails();
-            onWorkspacesChanged();
-        }
-        catch (err) {
-            setFeedback({
-                type: 'error',
-                text: err instanceof Error ? err.message : 'ไม่สามารถลบสมาชิกได้',
-            });
-        }
-    };
-    return (react_1.default.createElement("div", { className: "space-y-5 pt-1" },
-        feedback && (react_1.default.createElement("div", { className: `p-4 rounded-2xl border text-sm font-bold flex items-center gap-2.5 ${feedback.type === 'success'
-                ? 'bg-emerald-100 border-emerald-300 text-emerald-900 dark:bg-emerald-500/20 dark:border-emerald-400/40 dark:text-emerald-200'
-                : 'bg-rose-100 border-rose-300 text-rose-900 dark:bg-rose-500/20 dark:border-rose-400/40 dark:text-rose-200'}` },
-            feedback.type === 'success' ? (react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-5 h-5 shrink-0" })) : (react_1.default.createElement(lucide_react_1.AlertTriangle, { className: "w-5 h-5 shrink-0" })),
-            react_1.default.createElement("span", null, feedback.text))),
-        myInvites.length > 0 && (react_1.default.createElement("div", { className: "p-4 rounded-2xl bg-sky-50 dark:bg-sky-500/15 border-2 border-sky-400/50 space-y-2.5" },
-            react_1.default.createElement("div", { className: "text-xs font-extrabold text-sky-900 dark:text-sky-200 flex items-center gap-1.5" },
-                react_1.default.createElement(lucide_react_1.MailOpen, { className: "w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" }),
-                "\u0E04\u0E38\u0E13\u0E21\u0E35\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D\u0E43\u0E2B\u0E49\u0E40\u0E02\u0E49\u0E32\u0E23\u0E48\u0E27\u0E21\u0E2B\u0E49\u0E2D\u0E07\u0E17\u0E33\u0E07\u0E32\u0E19\u0E43\u0E2B\u0E21\u0E48 (",
-                myInvites.length,
-                " \u0E2B\u0E49\u0E2D\u0E07):"),
-            react_1.default.createElement("div", { className: "space-y-2" }, myInvites.map((inv) => (react_1.default.createElement("div", { key: inv.id, className: "p-3 rounded-xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-500/30 flex flex-wrap items-center justify-between gap-2" },
-                react_1.default.createElement("div", { className: "text-xs" },
-                    react_1.default.createElement("span", { className: "font-extrabold text-slate-900 dark:text-white" },
-                        "\u0E2B\u0E49\u0E2D\u0E07 ",
-                        inv.workspace_name,
-                        " (",
-                        inv.workspace_code,
-                        ")"),
-                    ' ',
-                    "\u00B7 \u0E40\u0E0A\u0E34\u0E0D\u0E42\u0E14\u0E22 ",
-                    react_1.default.createElement("strong", null, inv.invited_by_email),
-                    " \u00B7 \u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C\u0E17\u0E35\u0E48\u0E08\u0E30\u0E44\u0E14\u0E49\u0E23\u0E31\u0E1A:",
-                    ' ',
-                    react_1.default.createElement("span", { className: "px-2 py-0.5 rounded-full font-mono font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200" }, inv.role)),
-                react_1.default.createElement("button", { type: "button", onClick: () => handleAcceptInvite(inv), className: "px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer inline-flex items-center gap-1.5" },
-                    react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-4 h-4" }),
-                    "\u0E01\u0E14\u0E40\u0E02\u0E49\u0E32\u0E23\u0E48\u0E27\u0E21\u0E2B\u0E49\u0E2D\u0E07\u0E19\u0E35\u0E49\u0E17\u0E31\u0E19\u0E17\u0E35"))))))),
-        react_1.default.createElement("div", { className: "sylva-glass-card rounded-[24px] p-5 space-y-4" },
-            react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" },
-                react_1.default.createElement("div", { className: "flex items-center gap-2.5" },
-                    react_1.default.createElement("div", { className: "w-9 h-9 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center justify-center shrink-0" }, "1"),
-                    react_1.default.createElement("div", null,
-                        react_1.default.createElement("h2", { className: "text-base sm:text-lg font-extrabold text-slate-900 dark:text-white" },
-                            "\u0E40\u0E25\u0E37\u0E2D\u0E01\u0E2B\u0E49\u0E2D\u0E07\u0E17\u0E33\u0E07\u0E32\u0E19\u0E02\u0E2D\u0E07\u0E04\u0E38\u0E13 (",
-                            myRooms.length,
-                            " \u0E2B\u0E49\u0E2D\u0E07\u0E17\u0E35\u0E48\u0E21\u0E35\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C\u0E40\u0E02\u0E49\u0E32\u0E14\u0E39)"),
-                        react_1.default.createElement("p", { className: "text-xs text-slate-600 dark:text-slate-300" },
-                            "\u0E25\u0E47\u0E2D\u0E01\u0E2D\u0E34\u0E19\u0E43\u0E19\u0E19\u0E32\u0E21 ",
-                            react_1.default.createElement("strong", { className: "font-mono text-emerald-700 dark:text-emerald-400" }, currentUser.email),
-                            " \u00B7 \u0E04\u0E25\u0E34\u0E01\u0E40\u0E25\u0E37\u0E2D\u0E01\u0E2B\u0E49\u0E2D\u0E07\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E14\u0E39\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25 \u0E2B\u0E23\u0E37\u0E2D\u0E2A\u0E23\u0E49\u0E32\u0E07\u0E2B\u0E49\u0E2D\u0E07\u0E43\u0E2B\u0E21\u0E48"))),
-                react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
-                    react_1.default.createElement("form", { onSubmit: handleCreateRoom, className: "flex items-center gap-2" },
-                        react_1.default.createElement("input", { type: "text", value: newName, onChange: (e) => setNewName(e.target.value), placeholder: "\u0E15\u0E31\u0E49\u0E07\u0E0A\u0E37\u0E48\u0E2D\u0E2B\u0E49\u0E2D\u0E07\u0E43\u0E2B\u0E21\u0E48...", className: "px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500 w-44" }),
-                        react_1.default.createElement("button", { type: "submit", disabled: creatingRoom || !newName.trim(), className: "px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap" },
-                            react_1.default.createElement(lucide_react_1.Plus, { className: "w-4 h-4" }),
-                            "\u0E2A\u0E23\u0E49\u0E32\u0E07\u0E2B\u0E49\u0E2D\u0E07\u0E43\u0E2B\u0E21\u0E48")),
-                    onLogoutEmail && (react_1.default.createElement("button", { type: "button", onClick: onLogoutEmail, className: "px-3.5 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 dark:bg-rose-500/20 dark:hover:bg-rose-500/30 text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-400/40 text-xs font-extrabold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap" },
-                        react_1.default.createElement(lucide_react_1.LogOut, { className: "w-3.5 h-3.5" }),
-                        "\u0E40\u0E1B\u0E25\u0E35\u0E48\u0E22\u0E19\u0E2D\u0E35\u0E40\u0E21\u0E25 / \u0E2D\u0E2D\u0E01\u0E08\u0E32\u0E01\u0E23\u0E30\u0E1A\u0E1A")))),
-            react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2" }, myRooms.map((ws) => {
-                const isActive = activeWorkspace?.id === ws.id;
-                const isRoomOwner = ws.current_user_role === 'OWNER';
-                return (react_1.default.createElement("div", { key: ws.id, className: `p-5 rounded-2xl border-2 flex flex-col justify-between space-y-4 transition min-w-0 overflow-hidden ${isActive
-                        ? 'bg-emerald-50/70 dark:bg-emerald-500/10 border-emerald-500 shadow-md shadow-emerald-500/10'
-                        : 'bg-slate-50 dark:bg-slate-900/80 border-slate-200 dark:border-slate-700 hover:border-emerald-400'}` },
-                    react_1.default.createElement("div", { className: "space-y-2.5 min-w-0" },
-                        react_1.default.createElement("div", { className: "flex items-center justify-between gap-2" },
-                            react_1.default.createElement("span", { className: "px-2.5 py-0.5 rounded-lg font-mono text-xs font-extrabold bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 border border-slate-300 dark:border-slate-700" }, ws.workspace_code),
-                            react_1.default.createElement("span", { className: "px-2.5 py-0.5 rounded-full text-[11px] font-mono font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-400/40" },
-                                "\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C: ",
-                                ws.current_user_role)),
-                        react_1.default.createElement("div", null,
-                            react_1.default.createElement("h3", { className: "text-base font-extrabold text-slate-900 dark:text-white truncate" }, ws.name),
-                            react_1.default.createElement("div", { className: "text-xs text-slate-600 dark:text-slate-300 mt-1 space-y-0.5" },
-                                react_1.default.createElement("div", null,
-                                    "\u0E40\u0E08\u0E49\u0E32\u0E02\u0E2D\u0E07\u0E2B\u0E49\u0E2D\u0E07: ",
-                                    react_1.default.createElement("strong", null, ws.owner_email)),
-                                react_1.default.createElement("div", null,
-                                    "\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E43\u0E19\u0E2B\u0E49\u0E2D\u0E07\u0E19\u0E35\u0E49: ",
-                                    react_1.default.createElement("strong", null,
-                                        ws.alerts_count,
-                                        " Alerts"),
-                                    " \u00B7 \u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01",
-                                    ' ',
-                                    react_1.default.createElement("strong", null,
-                                        ws.members_count,
-                                        " \u0E04\u0E19"))))),
-                    react_1.default.createElement("div", { className: "flex items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-700/80" },
-                        react_1.default.createElement("button", { type: "button", onClick: () => onSelectWorkspace(ws, true), className: `flex-1 py-2 px-3 rounded-xl text-xs font-extrabold transition cursor-pointer inline-flex items-center justify-center gap-1.5 ${isActive
-                                ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                                : 'bg-slate-900 hover:bg-emerald-600 dark:bg-slate-800 dark:hover:bg-emerald-600 text-white'}` },
-                            react_1.default.createElement(lucide_react_1.FolderKanban, { className: "w-3.5 h-3.5" }),
-                            isActive ? 'กำลังใช้งานห้องนี้ (เปิด Dashboard)' : 'เข้าใช้งานห้องนี้',
-                            react_1.default.createElement(lucide_react_1.ArrowRight, { className: "w-3.5 h-3.5" })),
-                        myRooms.length > 1 && isRoomOwner && (react_1.default.createElement("button", { type: "button", onClick: async () => {
-                                await (0, api_1.deleteWorkspaceById)(ws.id, currentUser.email);
-                                onWorkspacesChanged();
-                            }, title: "\u0E25\u0E1A\u0E2B\u0E49\u0E2D\u0E07\u0E19\u0E35\u0E49", className: "p-2 rounded-xl bg-rose-100 hover:bg-rose-200 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-400/40 cursor-pointer" },
-                            react_1.default.createElement(lucide_react_1.Trash2, { className: "w-4 h-4" }))))));
-            }))),
-        activeWorkspace && (react_1.default.createElement("div", { className: "sylva-glass-card rounded-[24px] p-5 space-y-4" },
-            react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" },
-                react_1.default.createElement("div", { className: "flex items-center gap-2.5" },
-                    react_1.default.createElement("div", { className: "w-9 h-9 rounded-xl bg-emerald-600 text-white font-extrabold flex items-center justify-center shrink-0" }, "2"),
-                    react_1.default.createElement("div", null,
-                        react_1.default.createElement("h2", { className: "text-base sm:text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2" },
-                            react_1.default.createElement("span", null,
-                                "\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01\u0E43\u0E19\u0E2B\u0E49\u0E2D\u0E07 ",
-                                activeWorkspace.name,
-                                " (",
-                                activeWorkspace.workspace_code,
-                                ")"),
-                            react_1.default.createElement("span", { className: "text-xs font-mono px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200" },
-                                members.length,
-                                " \u0E04\u0E19")),
-                        react_1.default.createElement("p", { className: "text-xs text-slate-600 dark:text-slate-300" },
-                            "\u0E40\u0E09\u0E1E\u0E32\u0E30\u0E1C\u0E39\u0E49\u0E17\u0E35\u0E48\u0E21\u0E35\u0E23\u0E32\u0E22\u0E0A\u0E37\u0E48\u0E2D\u0E2D\u0E22\u0E39\u0E48\u0E43\u0E19\u0E15\u0E32\u0E23\u0E32\u0E07\u0E19\u0E35\u0E49\u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19\u0E17\u0E35\u0E48\u0E08\u0E30\u0E21\u0E2D\u0E07\u0E40\u0E2B\u0E47\u0E19\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E02\u0E2D\u0E07\u0E2B\u0E49\u0E2D\u0E07 ",
-                            activeWorkspace.workspace_code,
-                            " \u0E41\u0E25\u0E30\u0E21\u0E35\u0E0A\u0E37\u0E48\u0E2D\u0E43\u0E19 Dropdown \u0E2B\u0E19\u0E49\u0E32 Analyst Review"))),
-                isOwner ? (react_1.default.createElement("form", { onSubmit: handleInviteMember, className: "flex flex-wrap items-center gap-2" },
-                    react_1.default.createElement("input", { type: "email", required: true, value: inviteEmail, onChange: (e) => setInviteEmail(e.target.value), placeholder: "\u0E01\u0E23\u0E2D\u0E01\u0E2D\u0E35\u0E40\u0E21\u0E25\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E19\u0E17\u0E35\u0E48\u0E08\u0E30\u0E40\u0E0A\u0E34\u0E0D\u0E40\u0E02\u0E49\u0E32\u0E2B\u0E49\u0E2D\u0E07...", className: "px-3.5 py-2 rounded-xl text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500 w-56" }),
-                    react_1.default.createElement("select", { value: inviteRole, onChange: (e) => setInviteRole(e.target.value), className: "px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none" },
-                        react_1.default.createElement("option", { value: "ANALYST" }, "\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C: ANALYST (\u0E27\u0E34\u0E40\u0E04\u0E23\u0E32\u0E30\u0E2B\u0E4C\u0E44\u0E14\u0E49)"),
-                        react_1.default.createElement("option", { value: "VIEWER" }, "\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C: VIEWER (\u0E14\u0E39\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E40\u0E14\u0E35\u0E22\u0E27)"),
-                        react_1.default.createElement("option", { value: "OWNER" }, "\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C: OWNER (\u0E40\u0E08\u0E49\u0E32\u0E02\u0E2D\u0E07\u0E23\u0E48\u0E27\u0E21)")),
-                    react_1.default.createElement("button", { type: "submit", disabled: inviting || !inviteEmail.trim(), className: "px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap" },
-                        react_1.default.createElement(lucide_react_1.MailPlus, { className: "w-4 h-4" }),
-                        inviting ? 'กำลังเชิญ...' : 'เชิญเข้าห้อง'))) : (react_1.default.createElement("span", { className: "text-xs font-bold text-slate-500 dark:text-slate-400" }, "* \u0E40\u0E09\u0E1E\u0E32\u0E30\u0E40\u0E08\u0E49\u0E32\u0E02\u0E2D\u0E07\u0E2B\u0E49\u0E2D\u0E07 (OWNER) \u0E40\u0E17\u0E48\u0E32\u0E19\u0E31\u0E49\u0E19\u0E17\u0E35\u0E48\u0E40\u0E0A\u0E34\u0E0D\u0E2B\u0E23\u0E37\u0E2D\u0E25\u0E1A\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01\u0E44\u0E14\u0E49"))),
-            react_1.default.createElement("div", { className: "overflow-x-auto pt-1" },
-                react_1.default.createElement("table", { className: "w-full text-left border-collapse text-xs" },
-                    react_1.default.createElement("thead", null,
-                        react_1.default.createElement("tr", { className: "uppercase font-extrabold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700" },
-                            react_1.default.createElement("th", { className: "py-2.5 px-3" }, "\u0E2D\u0E35\u0E40\u0E21\u0E25\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01\u0E43\u0E19\u0E2B\u0E49\u0E2D\u0E07\u0E19\u0E35\u0E49 (Member E-mail)"),
-                            react_1.default.createElement("th", { className: "py-2.5 px-3" }, "\u0E2A\u0E34\u0E17\u0E18\u0E34\u0E4C\u0E43\u0E19\u0E2B\u0E49\u0E2D\u0E07\u0E19\u0E35\u0E49 (Role)"),
-                            react_1.default.createElement("th", { className: "py-2.5 px-3" },
-                                "\u0E2A\u0E34\u0E48\u0E07\u0E17\u0E35\u0E48\u0E17\u0E33\u0E44\u0E14\u0E49\u0E43\u0E19\u0E2B\u0E49\u0E2D\u0E07 ",
-                                activeWorkspace.workspace_code),
-                            isOwner && react_1.default.createElement("th", { className: "py-2.5 px-3 text-right" }, "\u0E08\u0E31\u0E14\u0E01\u0E32\u0E23\u0E2A\u0E21\u0E32\u0E0A\u0E34\u0E01"))),
-                    react_1.default.createElement("tbody", { className: "divide-y divide-slate-200 dark:divide-slate-700/70 font-medium" }, members.map((m) => (react_1.default.createElement("tr", { key: m.id, className: "hover:bg-slate-50 dark:hover:bg-slate-800/50" },
-                        react_1.default.createElement("td", { className: "py-3 px-3 font-mono font-bold text-slate-900 dark:text-white" },
-                            react_1.default.createElement(lucide_react_1.Users, { className: "w-3.5 h-3.5 inline mr-1.5 text-emerald-600 dark:text-emerald-400" }),
-                            m.email,
-                            m.email.toLowerCase() === currentUser.email.toLowerCase() && (react_1.default.createElement("span", { className: "ml-2 px-2 py-0.5 rounded-full text-[10px] bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200" }, "\u0E04\u0E38\u0E13"))),
-                        react_1.default.createElement("td", { className: "py-3 px-3" }, isOwner ? (react_1.default.createElement("select", { value: m.role, onChange: (e) => handleChangeMemberRole(m, e.target.value), className: "px-2.5 py-1 rounded-lg text-xs font-extrabold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700" },
-                            react_1.default.createElement("option", { value: "OWNER" }, "OWNER (\u0E40\u0E08\u0E49\u0E32\u0E02\u0E2D\u0E07\u0E2B\u0E49\u0E2D\u0E07)"),
-                            react_1.default.createElement("option", { value: "ANALYST" }, "ANALYST (\u0E1C\u0E39\u0E49\u0E27\u0E34\u0E40\u0E04\u0E23\u0E32\u0E30\u0E2B\u0E4C)"),
-                            react_1.default.createElement("option", { value: "VIEWER" }, "VIEWER (\u0E14\u0E39\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E40\u0E14\u0E35\u0E22\u0E27)"))) : (react_1.default.createElement("span", { className: "px-2.5 py-0.5 rounded-full font-mono font-bold bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700" }, m.role))),
-                        react_1.default.createElement("td", { className: "py-3 px-3 text-slate-600 dark:text-slate-300" }, m.role === 'OWNER'
-                            ? 'ดูข้อมูลทั้งหมด · นำเข้าไฟล์ · วิเคราะห์ AI · อนุมัติผล · เชิญ/ลบสมาชิก'
-                            : m.role === 'ANALYST'
-                                ? 'ดูข้อมูลทั้งหมด · นำเข้าไฟล์ · วิเคราะห์ AI · อนุมัติผลในหน้า Review'
-                                : 'ดู Dashboard และตาราง Security Alerts ได้อย่างเดียว (แก้ไขไม่ได้)'),
-                        isOwner && (react_1.default.createElement("td", { className: "py-3 px-3 text-right" }, m.email.toLowerCase() !== currentUser.email.toLowerCase() && (react_1.default.createElement("button", { type: "button", onClick: () => handleRemoveMember(m), className: "px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 dark:bg-rose-500/20 text-rose-800 dark:text-rose-200 font-bold inline-flex items-center gap-1 cursor-pointer" },
-                            react_1.default.createElement(lucide_react_1.UserMinus, { className: "w-3.5 h-3.5" }),
-                            "\u0E25\u0E1A\u0E2D\u0E2D\u0E01\u0E08\u0E32\u0E01\u0E2B\u0E49\u0E2D\u0E07")))))))))),
-            isOwner && roomPendingInvites.length > 0 && (react_1.default.createElement("div", { className: "pt-2 border-t border-slate-200 dark:border-slate-700/80 flex flex-wrap items-center gap-2 text-xs" },
-                react_1.default.createElement("span", { className: "font-bold text-slate-500 dark:text-slate-400" }, "\u0E04\u0E33\u0E40\u0E0A\u0E34\u0E0D\u0E17\u0E35\u0E48\u0E2A\u0E48\u0E07\u0E44\u0E1B\u0E41\u0E25\u0E49\u0E27 (\u0E23\u0E2D\u0E1C\u0E39\u0E49\u0E23\u0E31\u0E1A\u0E25\u0E47\u0E2D\u0E01\u0E2D\u0E34\u0E19\u0E40\u0E02\u0E49\u0E32\u0E21\u0E32\u0E01\u0E14\u0E23\u0E31\u0E1A):"),
-                roomPendingInvites.map((inv) => (react_1.default.createElement("span", { key: inv.id, className: "px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-400/30 font-mono font-bold text-amber-900 dark:text-amber-200" },
-                    inv.invited_email,
-                    " (",
-                    inv.role,
-                    ")")))))))));
-};
-exports.WorkspaceManagementPage = WorkspaceManagementPage;
-
-});
 defineMod("./partials/Header", function(module, exports, require) {
 "use strict";
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
@@ -26052,7 +24149,7 @@ exports.Header = void 0;
 const react_1 = __importStar(require("react"));
 const lucide_react_1 = require("lucide-react");
 const SeverityBadge_1 = require("../components/SeverityBadge");
-const Header = ({ darkMode, setDarkMode, alerts, onSelectAlert, onQuickSearch, latestNotification, onDismissNotification, activeWorkspace, currentUser, onOpenWorkspaces, onOpenAccess, onEndSession, onOpenMobileMenu, activePage = 'dashboard', onSelectPage, totalAlertsCount = 0, pendingReviewCount = 0, }) => {
+const Header = ({ darkMode, setDarkMode, alerts, onSelectAlert, onQuickSearch, latestNotification, onEndSession, }) => {
     const [searchModalOpen, setSearchModalOpen] = (0, react_1.useState)(false);
     const [notificationsOpen, setNotificationsOpen] = (0, react_1.useState)(false);
     const [helpOpen, setHelpOpen] = (0, react_1.useState)(false);
@@ -26106,150 +24203,85 @@ const Header = ({ darkMode, setDarkMode, alerts, onSelectAlert, onQuickSearch, l
                 (a.src_ip || '').toLowerCase().includes(q));
         })
         : alerts.slice(0, 6);
-    const navTabs = [
-        {
-            id: 'dashboard',
-            label: 'Dashboard & Upload',
-            shortcut: '1',
-            icon: react_1.default.createElement(lucide_react_1.LayoutDashboard, { className: "w-4 h-4 shrink-0" }),
-        },
-        {
-            id: 'workspace',
-            label: 'Analysis Workspace',
-            shortcut: '2',
-            icon: react_1.default.createElement(lucide_react_1.ShieldAlert, { className: "w-4 h-4 shrink-0" }),
-            badge: totalAlertsCount || alerts.length,
-            badgeTone: 'neutral',
-        },
-        {
-            id: 'review',
-            label: 'Analyst Review & Audit',
-            shortcut: '3',
-            icon: react_1.default.createElement(lucide_react_1.UserCheck, { className: "w-4 h-4 shrink-0" }),
-            badge: pendingReviewCount,
-            badgeTone: pendingReviewCount > 0 ? 'warn' : 'neutral',
-        },
-        {
-            id: 'reports',
-            label: 'Reports & Export',
-            shortcut: '4',
-            icon: react_1.default.createElement(lucide_react_1.FileBarChart2, { className: "w-4 h-4 shrink-0" }),
-        },
-    ];
-    return (react_1.default.createElement("header", { className: "sylva-glass-card rounded-[18px] sm:rounded-[20px] px-3 sm:px-5 pt-2.5 sm:pt-3 pb-2.5 mb-3 flex flex-col gap-2.5 z-20 shrink-0" },
-        react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 sm:gap-3" },
-            react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2 sm:gap-3 min-w-0" },
-                onOpenMobileMenu && (react_1.default.createElement("button", { type: "button", onClick: onOpenMobileMenu, title: "\u0E40\u0E1B\u0E34\u0E14\u0E40\u0E21\u0E19\u0E39\u0E19\u0E33\u0E17\u0E32\u0E07", className: "lg:hidden p-2 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 cursor-pointer shrink-0" },
-                    react_1.default.createElement(lucide_react_1.Menu, { className: "w-4 h-4" }))),
-                react_1.default.createElement("div", { className: "flex items-center gap-2.5" },
-                    react_1.default.createElement("div", { className: "w-8 h-8 rounded-xl bg-gradient-to-br from-blue-950 to-blue-800 flex items-center justify-center shadow-sm shadow-blue-900/30 shrink-0" },
-                        react_1.default.createElement("svg", { className: "w-4 h-4", viewBox: "0 0 24 24", fill: "none" },
-                            react_1.default.createElement("path", { d: "M12 2L4 5.5V11.5C4 16.8 7.4 21.6 12 23C16.6 21.6 20 16.8 20 11.5V5.5L12 2Z", stroke: "#ffffff", strokeWidth: "2", fill: "rgba(255,255,255,0.18)" }),
-                            react_1.default.createElement("circle", { cx: "12", cy: "11.5", r: "2.5", fill: "#ffffff" }))),
-                    react_1.default.createElement("span", { className: "text-sm font-extrabold text-slate-900 dark:text-white tracking-tight" },
-                        "Sentinel",
-                        react_1.default.createElement("span", { className: "text-emerald-600 dark:text-emerald-400" }, "AI"),
-                        react_1.default.createElement("span", { className: "hidden xl:inline font-medium text-xs text-slate-500 dark:text-slate-400 ml-1.5" }, "\u00B7 AI-Assisted Security Alert Analysis"))),
-                react_1.default.createElement("div", { className: "hidden sm:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/40 text-xs font-bold" },
-                    react_1.default.createElement("span", { className: "w-2 h-2 rounded-full bg-emerald-600 dark:bg-emerald-400 animate-pulse" }),
-                    react_1.default.createElement("span", null, "\u0E2A\u0E16\u0E32\u0E19\u0E30\u0E23\u0E30\u0E1A\u0E1A: Online")),
-                activeWorkspace && (react_1.default.createElement("button", { type: "button", onClick: onOpenWorkspaces, title: "\u0E04\u0E25\u0E34\u0E01\u0E40\u0E1E\u0E37\u0E48\u0E2D\u0E2A\u0E25\u0E31\u0E1A\u0E2B\u0E23\u0E37\u0E2D\u0E2A\u0E23\u0E49\u0E32\u0E07\u0E2B\u0E49\u0E2D\u0E07 Workspace", className: "inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white cursor-pointer" },
-                    react_1.default.createElement(lucide_react_1.FolderKanban, { className: "w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" }),
-                    react_1.default.createElement("span", null, activeWorkspace.name),
-                    react_1.default.createElement("span", { className: "font-mono text-[11px] text-emerald-700 dark:text-emerald-400" },
-                        "(",
-                        activeWorkspace.workspace_code,
-                        ")"))),
-                currentUser && (react_1.default.createElement("button", { type: "button", onClick: onOpenAccess, title: "\u0E42\u0E2B\u0E21\u0E14 Temporary Session (\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E41\u0E22\u0E01\u0E15\u0E32\u0E21 Browser Session Token)", className: "inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 border border-emerald-300 dark:border-emerald-400/40 text-xs font-bold text-emerald-900 dark:text-emerald-200 cursor-pointer" },
-                    react_1.default.createElement(lucide_react_1.MailCheck, { className: "w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" }),
-                    react_1.default.createElement("span", { className: "truncate max-w-[170px]" }, currentUser.display_name),
-                    react_1.default.createElement("span", { className: "px-1.5 py-0.2 rounded bg-emerald-600 text-white font-mono text-[10px]" }, "SESSION_TOKEN"))),
-                latestNotification && (react_1.default.createElement("div", { className: "inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-900 border border-blue-200 dark:bg-blue-900/30 dark:text-blue-200 dark:border-blue-500/40 text-xs font-bold" },
-                    react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" }),
-                    react_1.default.createElement("span", { className: "truncate max-w-xs" }, latestNotification),
-                    onDismissNotification && (react_1.default.createElement("button", { type: "button", onClick: onDismissNotification, "aria-label": "\u0E1B\u0E34\u0E14\u0E01\u0E32\u0E23\u0E41\u0E08\u0E49\u0E07\u0E40\u0E15\u0E37\u0E2D\u0E19", className: "ml-0.5 p-0.5 rounded-full hover:bg-blue-200/60 dark:hover:bg-blue-800/60 cursor-pointer" },
-                        react_1.default.createElement(lucide_react_1.X, { className: "w-3 h-3" })))))),
+    return (react_1.default.createElement("header", { className: "sylva-glass-card rounded-[18px] sm:rounded-[20px] px-3 sm:px-5 py-2.5 sm:py-3 mb-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3 z-20 shrink-0" },
+        react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2 sm:gap-3 min-w-0" },
             react_1.default.createElement("div", { className: "flex items-center gap-2.5" },
-                react_1.default.createElement("div", { className: "hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold text-slate-800 dark:text-slate-200" },
-                    react_1.default.createElement(lucide_react_1.Clock, { className: "w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" }),
-                    react_1.default.createElement("span", null, currentTime)),
-                react_1.default.createElement("button", { type: "button", onClick: () => setSearchModalOpen(true), "aria-label": "\u0E04\u0E49\u0E19\u0E2B\u0E32\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C (\u0E01\u0E14 /)", className: "inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer" },
-                    react_1.default.createElement(lucide_react_1.Search, { className: "w-3.5 h-3.5 text-blue-700 dark:text-blue-400" }),
-                    react_1.default.createElement("span", { className: "hidden sm:inline" }, "\u0E04\u0E49\u0E19\u0E2B\u0E32..."),
-                    react_1.default.createElement("kbd", { className: "hidden md:inline-block px-1.5 py-0.2 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 font-mono text-[10px] text-slate-500 dark:text-slate-400" }, "/")),
-                onEndSession && (react_1.default.createElement("button", { type: "button", onClick: onEndSession, title: "\u0E2A\u0E34\u0E49\u0E19\u0E2A\u0E38\u0E14\u0E01\u0E32\u0E23\u0E43\u0E0A\u0E49\u0E07\u0E32\u0E19\u0E41\u0E25\u0E30\u0E25\u0E1A\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E0A\u0E31\u0E48\u0E27\u0E04\u0E23\u0E32\u0E27\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14 \u0E23\u0E27\u0E21\u0E16\u0E36\u0E07 Session Audit Log", className: "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap" },
-                    react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3.5 h-3.5 shrink-0" }),
-                    react_1.default.createElement("span", null, "End Session"))),
-                react_1.default.createElement("button", { type: "button", role: "switch", "aria-checked": darkMode, onClick: () => setDarkMode(!darkMode), title: darkMode ? 'สลับเป็นโหมดสว่าง (Light Mode)' : 'สลับเป็นโหมดมืด (Dark Mode)', className: `relative inline-flex h-8 w-16 shrink-0 cursor-pointer rounded-full border transition-colors duration-200 ease-in-out items-center px-1 ${darkMode
-                        ? 'bg-slate-900 border-blue-600/50'
-                        : 'bg-blue-50 border-blue-200'}` },
-                    react_1.default.createElement("span", { className: "sr-only" }, "Toggle Dark / Light Theme"),
-                    react_1.default.createElement(lucide_react_1.Sun, { className: "w-3.5 h-3.5 text-amber-500 ml-1" }),
-                    react_1.default.createElement(lucide_react_1.Moon, { className: "w-3.5 h-3.5 text-blue-400 ml-auto mr-1" }),
-                    react_1.default.createElement("span", { className: `pointer-events-none absolute top-1 left-1 inline-flex h-6 w-6 transform items-center justify-center rounded-full shadow-md transition duration-200 ease-in-out ${darkMode
-                            ? 'translate-x-8 bg-blue-800 text-white'
-                            : 'translate-x-0 bg-white text-blue-900'}` }, darkMode ? react_1.default.createElement(lucide_react_1.Moon, { className: "w-3.5 h-3.5" }) : react_1.default.createElement(lucide_react_1.Sun, { className: "w-3.5 h-3.5" }))),
-                react_1.default.createElement("div", { className: "relative" },
-                    react_1.default.createElement("button", { type: "button", "aria-label": "\u0E01\u0E32\u0E23\u0E41\u0E08\u0E49\u0E07\u0E40\u0E15\u0E37\u0E2D\u0E19\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E04\u0E27\u0E32\u0E21\u0E40\u0E2A\u0E35\u0E48\u0E22\u0E07\u0E2A\u0E39\u0E07", "aria-expanded": notificationsOpen, onClick: () => {
-                            setNotificationsOpen(!notificationsOpen);
-                            setHelpOpen(false);
-                        }, className: "relative p-2 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 cursor-pointer" },
-                        react_1.default.createElement(lucide_react_1.Bell, { className: "w-4 h-4" }),
-                        criticalAlerts.length > 0 && (react_1.default.createElement("span", { className: "absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900" }))),
-                    notificationsOpen && (react_1.default.createElement("div", { className: "absolute right-0 mt-2 w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl rounded-2xl p-3 z-50 space-y-2" },
-                        react_1.default.createElement("div", { className: "text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 px-1" },
-                            "\u0E01\u0E32\u0E23\u0E41\u0E08\u0E49\u0E07\u0E40\u0E15\u0E37\u0E2D\u0E19\u0E23\u0E30\u0E1A\u0E1A & High-Risk Alerts (",
-                            criticalAlerts.length,
-                            ")"),
-                        latestNotification && (react_1.default.createElement("div", { className: "p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-400/30 text-xs font-bold text-emerald-900 dark:text-emerald-200" },
-                            "\u2713 ",
-                            latestNotification)),
-                        react_1.default.createElement("div", { className: "max-h-72 overflow-y-auto space-y-1.5 pr-1" }, criticalAlerts.slice(0, 5).map((a) => (react_1.default.createElement("button", { key: a.id, onClick: () => {
-                                setNotificationsOpen(false);
-                                onSelectAlert(a);
-                            }, className: "w-full text-left p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 transition cursor-pointer" },
-                            react_1.default.createElement("div", { className: "flex items-center justify-between" },
-                                react_1.default.createElement("span", { className: "font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400" }, a.alert_code),
-                                react_1.default.createElement(SeverityBadge_1.SeverityBadge, { severity: a.analysis?.severity })),
-                            react_1.default.createElement("div", { className: "text-xs font-bold text-slate-900 dark:text-white mt-1 truncate" }, a.analysis?.incident_type),
-                            react_1.default.createElement("div", { className: "text-xs text-slate-600 dark:text-slate-300 truncate" },
-                                "Host: ",
-                                a.hostname,
-                                " \u00B7 Score: ",
-                                a.analysis?.risk_score,
-                                "/100")))))))),
-                react_1.default.createElement("div", { className: "relative" },
-                    react_1.default.createElement("button", { type: "button", "aria-label": "\u0E04\u0E33\u0E16\u0E32\u0E21\u0E2B\u0E25\u0E31\u0E01 5 \u0E02\u0E49\u0E2D\u0E02\u0E2D\u0E07 SentinelAI", "aria-expanded": helpOpen, onClick: () => {
-                            setHelpOpen(!helpOpen);
+                react_1.default.createElement("div", { className: "w-8 h-8 rounded-xl bg-gradient-to-br from-blue-950 to-blue-800 flex items-center justify-center shadow-sm shadow-blue-900/30 shrink-0" },
+                    react_1.default.createElement("svg", { className: "w-4 h-4", viewBox: "0 0 24 24", fill: "none" },
+                        react_1.default.createElement("path", { d: "M12 2L4 5.5V11.5C4 16.8 7.4 21.6 12 23C16.6 21.6 20 16.8 20 11.5V5.5L12 2Z", stroke: "#ffffff", strokeWidth: "2", fill: "rgba(255,255,255,0.18)" }),
+                        react_1.default.createElement("circle", { cx: "12", cy: "11.5", r: "2.5", fill: "#ffffff" }))),
+                react_1.default.createElement("span", { className: "text-sm font-extrabold text-slate-900 dark:text-white tracking-tight" },
+                    "Sentinel",
+                    react_1.default.createElement("span", { className: "text-emerald-600 dark:text-emerald-400" }, "AI"),
+                    react_1.default.createElement("span", { className: "hidden xl:inline font-medium text-xs text-slate-500 dark:text-slate-400 ml-1.5" }, "\u00B7 AI-Assisted Security Alert Analysis"))),
+            react_1.default.createElement("div", { className: "hidden sm:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/40 text-xs font-bold" },
+                react_1.default.createElement("span", { className: "w-2 h-2 rounded-full bg-emerald-600 dark:bg-emerald-400 animate-pulse" }),
+                react_1.default.createElement("span", null, "\u0E2A\u0E16\u0E32\u0E19\u0E30\u0E23\u0E30\u0E1A\u0E1A: Online"))),
+        react_1.default.createElement("div", { className: "flex items-center gap-2.5" },
+            react_1.default.createElement("div", { className: "hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold text-slate-800 dark:text-slate-200" },
+                react_1.default.createElement(lucide_react_1.Clock, { className: "w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" }),
+                react_1.default.createElement("span", null, currentTime)),
+            react_1.default.createElement("button", { type: "button", onClick: () => setSearchModalOpen(true), "aria-label": "\u0E04\u0E49\u0E19\u0E2B\u0E32\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C (\u0E01\u0E14 /)", className: "inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer" },
+                react_1.default.createElement(lucide_react_1.Search, { className: "w-3.5 h-3.5 text-blue-700 dark:text-blue-400" }),
+                react_1.default.createElement("span", { className: "hidden sm:inline" }, "\u0E04\u0E49\u0E19\u0E2B\u0E32..."),
+                react_1.default.createElement("kbd", { className: "hidden md:inline-block px-1.5 py-0.2 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 font-mono text-[10px] text-slate-500 dark:text-slate-400" }, "/")),
+            onEndSession && (react_1.default.createElement("button", { type: "button", onClick: onEndSession, title: "\u0E2A\u0E34\u0E49\u0E19\u0E2A\u0E38\u0E14\u0E01\u0E32\u0E23\u0E43\u0E0A\u0E49\u0E07\u0E32\u0E19\u0E41\u0E25\u0E30\u0E25\u0E1A\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E0A\u0E31\u0E48\u0E27\u0E04\u0E23\u0E32\u0E27\u0E17\u0E31\u0E49\u0E07\u0E2B\u0E21\u0E14 \u0E23\u0E27\u0E21\u0E16\u0E36\u0E07 Session Audit Log", className: "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap" },
+                react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3.5 h-3.5 shrink-0" }),
+                react_1.default.createElement("span", null, "End Session"))),
+            react_1.default.createElement("button", { type: "button", role: "switch", "aria-checked": darkMode, onClick: () => setDarkMode(!darkMode), title: darkMode ? 'สลับเป็นโหมดสว่าง (Light Mode)' : 'สลับเป็นโหมดมืด (Dark Mode)', className: `relative inline-flex h-8 w-16 shrink-0 cursor-pointer rounded-full border transition-colors duration-200 ease-in-out items-center px-1 ${darkMode
+                    ? 'bg-slate-900 border-blue-600/50'
+                    : 'bg-blue-50 border-blue-200'}` },
+                react_1.default.createElement("span", { className: "sr-only" }, "Toggle Dark / Light Theme"),
+                react_1.default.createElement(lucide_react_1.Sun, { className: "w-3.5 h-3.5 text-amber-500 ml-1" }),
+                react_1.default.createElement(lucide_react_1.Moon, { className: "w-3.5 h-3.5 text-blue-400 ml-auto mr-1" }),
+                react_1.default.createElement("span", { className: `pointer-events-none absolute top-1 left-1 inline-flex h-6 w-6 transform items-center justify-center rounded-full shadow-md transition duration-200 ease-in-out ${darkMode
+                        ? 'translate-x-8 bg-blue-800 text-white'
+                        : 'translate-x-0 bg-white text-blue-900'}` }, darkMode ? react_1.default.createElement(lucide_react_1.Moon, { className: "w-3.5 h-3.5" }) : react_1.default.createElement(lucide_react_1.Sun, { className: "w-3.5 h-3.5" }))),
+            react_1.default.createElement("div", { className: "relative" },
+                react_1.default.createElement("button", { type: "button", "aria-label": "\u0E01\u0E32\u0E23\u0E41\u0E08\u0E49\u0E07\u0E40\u0E15\u0E37\u0E2D\u0E19\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E04\u0E27\u0E32\u0E21\u0E40\u0E2A\u0E35\u0E48\u0E22\u0E07\u0E2A\u0E39\u0E07", "aria-expanded": notificationsOpen, onClick: () => {
+                        setNotificationsOpen(!notificationsOpen);
+                        setHelpOpen(false);
+                    }, className: "relative p-2 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 cursor-pointer" },
+                    react_1.default.createElement(lucide_react_1.Bell, { className: "w-4 h-4" }),
+                    criticalAlerts.length > 0 && (react_1.default.createElement("span", { className: "absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900" }))),
+                notificationsOpen && (react_1.default.createElement("div", { className: "absolute right-0 mt-2 w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl rounded-2xl p-3 z-50 space-y-2" },
+                    react_1.default.createElement("div", { className: "text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 px-1" },
+                        "\u0E01\u0E32\u0E23\u0E41\u0E08\u0E49\u0E07\u0E40\u0E15\u0E37\u0E2D\u0E19\u0E23\u0E30\u0E1A\u0E1A & High-Risk Alerts (",
+                        criticalAlerts.length,
+                        ")"),
+                    latestNotification && (react_1.default.createElement("div", { className: "p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-400/30 text-xs font-bold text-emerald-900 dark:text-emerald-200" },
+                        "\u2713 ",
+                        latestNotification)),
+                    react_1.default.createElement("div", { className: "max-h-72 overflow-y-auto space-y-1.5 pr-1" }, criticalAlerts.slice(0, 5).map((a) => (react_1.default.createElement("button", { key: a.id, onClick: () => {
                             setNotificationsOpen(false);
-                        }, className: "p-2 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 cursor-pointer" },
-                        react_1.default.createElement(lucide_react_1.HelpCircle, { className: "w-4 h-4" })),
-                    helpOpen && (react_1.default.createElement("div", { className: "absolute right-0 mt-2 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl rounded-2xl p-4 z-50 text-xs space-y-2" },
-                        react_1.default.createElement("div", { className: "font-bold text-emerald-700 dark:text-emerald-400 uppercase flex items-center gap-1.5" },
-                            react_1.default.createElement(lucide_react_1.Sparkles, { className: "w-3.5 h-3.5" }),
-                            " \u0E04\u0E33\u0E16\u0E32\u0E21\u0E2B\u0E25\u0E31\u0E01\u0E02\u0E2D\u0E07 SentinelAI"),
-                        react_1.default.createElement("ul", { className: "space-y-1.5 text-slate-700 dark:text-slate-200 font-medium text-sm" },
-                            react_1.default.createElement("li", null, "\u2022 \u0E40\u0E01\u0E34\u0E14\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E2D\u0E30\u0E44\u0E23\u0E02\u0E36\u0E49\u0E19?"),
-                            react_1.default.createElement("li", null, "\u2022 \u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E19\u0E35\u0E49\u0E21\u0E35\u0E04\u0E27\u0E32\u0E21\u0E40\u0E2A\u0E35\u0E48\u0E22\u0E07\u0E23\u0E30\u0E14\u0E31\u0E1A\u0E43\u0E14?"),
-                            react_1.default.createElement("li", null, "\u2022 \u0E40\u0E2B\u0E15\u0E38\u0E43\u0E14\u0E08\u0E36\u0E07\u0E08\u0E31\u0E14\u0E2D\u0E22\u0E39\u0E48\u0E43\u0E19\u0E23\u0E30\u0E14\u0E31\u0E1A\u0E04\u0E27\u0E32\u0E21\u0E40\u0E2A\u0E35\u0E48\u0E22\u0E07\u0E19\u0E35\u0E49?"),
-                            react_1.default.createElement("li", null, "\u2022 \u0E40\u0E01\u0E35\u0E48\u0E22\u0E27\u0E02\u0E49\u0E2D\u0E07\u0E01\u0E31\u0E1A MITRE ATT&CK \u0E40\u0E17\u0E04\u0E19\u0E34\u0E04\u0E43\u0E14?"),
-                            react_1.default.createElement("li", null, "\u2022 SOC Analyst \u0E04\u0E27\u0E23\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E2D\u0E30\u0E44\u0E23\u0E15\u0E48\u0E2D?"))))))),
-        onSelectPage && (react_1.default.createElement("nav", { "aria-label": "\u0E2B\u0E25\u0E31\u0E01\u0E2A\u0E39\u0E15\u0E23\u0E01\u0E32\u0E23\u0E19\u0E33\u0E17\u0E32\u0E07 SentinelAI", className: "flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 border-t border-slate-200/80 dark:border-slate-800" }, navTabs.map((tab) => {
-            const isActive = activePage === tab.id;
-            return (react_1.default.createElement("button", { key: tab.id, type: "button", "aria-current": isActive ? 'page' : undefined, onClick: () => onSelectPage(tab.id), className: `inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 border ${isActive
-                    ? 'bg-blue-700 text-white border-blue-700 shadow-sm shadow-blue-700/25 dark:bg-blue-600 dark:border-blue-500'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-900/70 dark:hover:bg-slate-800 dark:text-slate-200 dark:border-slate-700/80'}` },
-                tab.icon,
-                react_1.default.createElement("span", null, tab.label),
-                typeof tab.badge === 'number' && (react_1.default.createElement("span", { className: `px-1.5 py-0.5 rounded-md font-mono text-[10px] font-extrabold tabular-nums ${isActive
-                        ? 'bg-white/20 text-white'
-                        : tab.badgeTone === 'warn'
-                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
-                            : 'bg-slate-200/80 text-slate-700 dark:bg-slate-800 dark:text-slate-300'}` }, tab.badge)),
-                react_1.default.createElement("kbd", { className: `hidden xl:inline-block px-1 py-0.2 rounded font-mono text-[10px] ${isActive
-                        ? 'bg-white/15 text-blue-100'
-                        : 'bg-white dark:bg-slate-800 text-slate-400 border border-slate-200 dark:border-slate-700'}` }, tab.shortcut)));
-        }))),
+                            onSelectAlert(a);
+                        }, className: "w-full text-left p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 transition cursor-pointer" },
+                        react_1.default.createElement("div", { className: "flex items-center justify-between" },
+                            react_1.default.createElement("span", { className: "font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400" }, a.alert_code),
+                            react_1.default.createElement(SeverityBadge_1.SeverityBadge, { severity: a.analysis?.severity })),
+                        react_1.default.createElement("div", { className: "text-xs font-bold text-slate-900 dark:text-white mt-1 truncate" }, a.analysis?.incident_type),
+                        react_1.default.createElement("div", { className: "text-xs text-slate-600 dark:text-slate-300 truncate" },
+                            "Host: ",
+                            a.hostname,
+                            " \u00B7 Score: ",
+                            a.analysis?.risk_score,
+                            "/100")))))))),
+            react_1.default.createElement("div", { className: "relative" },
+                react_1.default.createElement("button", { type: "button", "aria-label": "\u0E04\u0E33\u0E16\u0E32\u0E21\u0E2B\u0E25\u0E31\u0E01 5 \u0E02\u0E49\u0E2D\u0E02\u0E2D\u0E07 SentinelAI", "aria-expanded": helpOpen, onClick: () => {
+                        setHelpOpen(!helpOpen);
+                        setNotificationsOpen(false);
+                    }, className: "p-2 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 cursor-pointer" },
+                    react_1.default.createElement(lucide_react_1.HelpCircle, { className: "w-4 h-4" })),
+                helpOpen && (react_1.default.createElement("div", { className: "absolute right-0 mt-2 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl rounded-2xl p-4 z-50 text-xs space-y-2" },
+                    react_1.default.createElement("div", { className: "font-bold text-emerald-700 dark:text-emerald-400 uppercase flex items-center gap-1.5" },
+                        react_1.default.createElement(lucide_react_1.Sparkles, { className: "w-3.5 h-3.5" }),
+                        " \u0E04\u0E33\u0E16\u0E32\u0E21\u0E2B\u0E25\u0E31\u0E01\u0E02\u0E2D\u0E07 SentinelAI"),
+                    react_1.default.createElement("ul", { className: "space-y-1.5 text-slate-700 dark:text-slate-200 font-medium text-sm" },
+                        react_1.default.createElement("li", null, "\u2022 \u0E40\u0E01\u0E34\u0E14\u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E2D\u0E30\u0E44\u0E23\u0E02\u0E36\u0E49\u0E19?"),
+                        react_1.default.createElement("li", null, "\u2022 \u0E40\u0E2B\u0E15\u0E38\u0E01\u0E32\u0E23\u0E13\u0E4C\u0E19\u0E35\u0E49\u0E21\u0E35\u0E04\u0E27\u0E32\u0E21\u0E40\u0E2A\u0E35\u0E48\u0E22\u0E07\u0E23\u0E30\u0E14\u0E31\u0E1A\u0E43\u0E14?"),
+                        react_1.default.createElement("li", null, "\u2022 \u0E40\u0E2B\u0E15\u0E38\u0E43\u0E14\u0E08\u0E36\u0E07\u0E08\u0E31\u0E14\u0E2D\u0E22\u0E39\u0E48\u0E43\u0E19\u0E23\u0E30\u0E14\u0E31\u0E1A\u0E04\u0E27\u0E32\u0E21\u0E40\u0E2A\u0E35\u0E48\u0E22\u0E07\u0E19\u0E35\u0E49?"),
+                        react_1.default.createElement("li", null, "\u2022 \u0E40\u0E01\u0E35\u0E48\u0E22\u0E27\u0E02\u0E49\u0E2D\u0E07\u0E01\u0E31\u0E1A MITRE ATT&CK \u0E40\u0E17\u0E04\u0E19\u0E34\u0E04\u0E43\u0E14?"),
+                        react_1.default.createElement("li", null, "\u2022 SOC Analyst \u0E04\u0E27\u0E23\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E2D\u0E30\u0E44\u0E23\u0E15\u0E48\u0E2D?")))))),
         searchModalOpen && (react_1.default.createElement("div", { className: "fixed inset-0 bg-black/50 z-50 flex items-start justify-center pt-16 px-4", onClick: () => setSearchModalOpen(false) },
             react_1.default.createElement("div", { className: "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl max-w-2xl w-full rounded-3xl overflow-hidden p-3", onClick: (e) => e.stopPropagation() },
                 react_1.default.createElement("div", { className: "relative flex items-center gap-2 border-b border-slate-200 dark:border-slate-700 pb-2" },
@@ -26286,135 +24318,6 @@ const Header = ({ darkMode, setDarkMode, alerts, onSelectAlert, onQuickSearch, l
 exports.Header = Header;
 
 });
-defineMod("./partials/Sidebar", function(module, exports, require) {
-"use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.Sidebar = void 0;
-const react_1 = __importDefault(require("react"));
-const lucide_react_1 = require("lucide-react");
-const Sidebar = ({ isCollapsed, setIsCollapsed, mobileOpen = false, setMobileOpen, activePage, setActivePage, pendingCount, totalAlerts, savedReportsCount = 0, }) => {
-    const menuItems = [
-        {
-            id: 'dashboard',
-            title: 'Dashboard & Upload',
-            subtitle: 'ภาพรวมและนำเข้าข้อมูล (JSON/CSV)',
-            icon: react_1.default.createElement(lucide_react_1.LayoutDashboard, { className: "w-5 h-5" }),
-        },
-        {
-            id: 'workspace',
-            title: 'Analysis Workspace',
-            subtitle: 'เลือก Alert และดูผลวิเคราะห์ AI',
-            icon: react_1.default.createElement(lucide_react_1.BrainCircuit, { className: "w-5 h-5" }),
-            badge: totalAlerts,
-            badgeStyle: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/40',
-        },
-        {
-            id: 'review',
-            title: 'Analyst Review & Audit',
-            subtitle: 'ตรวจสอบผลและดูประวัติกิจกรรม',
-            icon: react_1.default.createElement(lucide_react_1.UserCheck, { className: "w-5 h-5" }),
-            badge: pendingCount > 0 ? pendingCount : undefined,
-            badgeStyle: 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-400/40',
-        },
-        {
-            id: 'reports',
-            title: 'Report',
-            subtitle: 'สร้างและดาวน์โหลดรายงาน PDF/CSV',
-            icon: react_1.default.createElement(lucide_react_1.FileBarChart2, { className: "w-5 h-5" }),
-            badge: savedReportsCount > 0 ? savedReportsCount : undefined,
-            badgeStyle: 'bg-blue-100 text-blue-900 border-blue-300 dark:bg-blue-800/30 dark:text-blue-200 dark:border-blue-500/40',
-        },
-    ];
-    const handleNavigate = (id) => {
-        setActivePage(id);
-        if (setMobileOpen)
-            setMobileOpen(false);
-    };
-    return (react_1.default.createElement(react_1.default.Fragment, null,
-        mobileOpen && (react_1.default.createElement("div", { onClick: () => setMobileOpen && setMobileOpen(false), className: "fixed inset-0 bg-black/50 z-40 lg:hidden" })),
-        react_1.default.createElement("aside", { className: `sylva-transition shrink-0 flex flex-col justify-between ${mobileOpen
-                ? 'fixed inset-y-3 left-3 z-50 w-72 flex overflow-hidden'
-                : 'hidden lg:flex overflow-visible relative z-40'} ${!mobileOpen && (isCollapsed ? 'lg:w-[76px] lg:mr-3' : 'lg:w-72 lg:mr-4')}` },
-            react_1.default.createElement("div", { className: `sylva-glass-card h-full rounded-[24px] ${!mobileOpen && isCollapsed ? 'px-2.5 py-4 items-center overflow-visible' : 'p-3.5 overflow-y-auto no-scrollbar'} flex flex-col justify-between` },
-                react_1.default.createElement("div", { className: "w-full" },
-                    !mobileOpen && isCollapsed ? (react_1.default.createElement("div", { className: "flex flex-col items-center pb-4 mb-3 border-b border-slate-200 dark:border-slate-700/80" },
-                        react_1.default.createElement("button", { type: "button", onClick: () => setIsCollapsed(false), "aria-label": "\u0E40\u0E1B\u0E34\u0E14\u0E41\u0E16\u0E1A\u0E14\u0E49\u0E32\u0E19\u0E02\u0E49\u0E32\u0E07", className: "group relative w-11 h-11 rounded-full bg-gradient-to-br from-blue-950 to-blue-800 hover:from-slate-200 hover:to-slate-200 dark:hover:from-slate-800 dark:hover:to-slate-800 flex items-center justify-center shadow-md shadow-blue-900/30 hover:shadow-none border border-transparent hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer shrink-0 transition-all duration-200" },
-                            react_1.default.createElement("svg", { className: "w-5 h-5 transition-opacity duration-150 group-hover:opacity-0", viewBox: "0 0 24 24", fill: "none" },
-                                react_1.default.createElement("path", { d: "M12 2L4 5.5V11.5C4 16.8 7.4 21.6 12 23C16.6 21.6 20 16.8 20 11.5V5.5L12 2Z", stroke: "#ffffff", strokeWidth: "2", fill: "rgba(255,255,255,0.18)" }),
-                                react_1.default.createElement("circle", { cx: "12", cy: "11.5", r: "2.5", fill: "#ffffff" })),
-                            react_1.default.createElement(lucide_react_1.PanelLeftOpen, { className: "w-5 h-5 text-slate-800 dark:text-slate-100 absolute opacity-0 group-hover:opacity-100 transition-opacity duration-150" }),
-                            react_1.default.createElement("span", { className: "pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-14 top-1/2 -translate-y-1/2 z-50 px-3.5 py-1.5 rounded-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold whitespace-nowrap shadow-xl" }, "\u0E40\u0E1B\u0E34\u0E14\u0E41\u0E16\u0E1A\u0E14\u0E49\u0E32\u0E19\u0E02\u0E49\u0E32\u0E07")))) : (react_1.default.createElement("div", { className: "flex items-center justify-between gap-2 pb-4 mb-4 border-b border-slate-200 dark:border-slate-700/80" },
-                        react_1.default.createElement("button", { onClick: () => handleNavigate('dashboard'), className: "flex items-center gap-3 text-left cursor-pointer min-w-0" },
-                            react_1.default.createElement("div", { className: "w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-950 to-blue-800 flex items-center justify-center shadow-md shadow-blue-900/30 shrink-0" },
-                                react_1.default.createElement("svg", { className: "w-5 h-5", viewBox: "0 0 24 24", fill: "none" },
-                                    react_1.default.createElement("path", { d: "M12 2L4 5.5V11.5C4 16.8 7.4 21.6 12 23C16.6 21.6 20 16.8 20 11.5V5.5L12 2Z", stroke: "#ffffff", strokeWidth: "2", fill: "rgba(255,255,255,0.18)" }),
-                                    react_1.default.createElement("circle", { cx: "12", cy: "11.5", r: "2.5", fill: "#ffffff" }))),
-                            react_1.default.createElement("div", { className: "min-w-0" },
-                                react_1.default.createElement("div", { className: "flex items-center gap-1.5" },
-                                    react_1.default.createElement("span", { className: "text-base font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight truncate" },
-                                        "Sentinel",
-                                        react_1.default.createElement("span", { className: "text-emerald-600 dark:text-emerald-400" }, "AI")),
-                                    react_1.default.createElement("span", { className: "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-400/40 shrink-0" },
-                                        react_1.default.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" }),
-                                        "Online")),
-                                react_1.default.createElement("span", { className: "text-[11px] font-semibold text-slate-500 dark:text-slate-400 block truncate" }, "SOC Intelligence Platform"))),
-                        mobileOpen ? (react_1.default.createElement("button", { onClick: () => setMobileOpen && setMobileOpen(false), title: "\u0E1B\u0E34\u0E14\u0E41\u0E16\u0E1A\u0E40\u0E21\u0E19\u0E39", className: "p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition cursor-pointer shrink-0 lg:hidden" },
-                            react_1.default.createElement(lucide_react_1.X, { className: "w-4 h-4" }))) : (react_1.default.createElement("button", { type: "button", onClick: () => setIsCollapsed(true), title: "Toggle sidebar", "aria-label": "Toggle sidebar", className: "hidden lg:inline-flex p-2 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition cursor-pointer shrink-0" },
-                            react_1.default.createElement(lucide_react_1.PanelLeft, { className: "w-4 h-4" }))))),
-                    react_1.default.createElement("div", { className: !mobileOpen && isCollapsed ? 'flex flex-col items-center space-y-2' : 'space-y-1.5' },
-                        (mobileOpen || !isCollapsed) && (react_1.default.createElement("div", { className: "px-2.5 pb-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400" }, "MAIN MENU")),
-                        menuItems.map((item) => {
-                            const active = activePage === item.id;
-                            if (!mobileOpen && isCollapsed) {
-                                return (react_1.default.createElement("button", { key: item.id, onClick: () => handleNavigate(item.id), title: item.title, className: `w-11 h-11 rounded-2xl flex items-center justify-center transition cursor-pointer border shrink-0 ${active
-                                        ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-600/30'
-                                        : 'bg-slate-100/80 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 border-slate-200/80 dark:border-slate-700/80'}` }, item.icon));
-                            }
-                            return (react_1.default.createElement("button", { key: item.id, onClick: () => handleNavigate(item.id), className: `w-full text-left px-3 py-2.5 rounded-2xl flex items-center justify-between gap-2 transition cursor-pointer border ${active
-                                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-600/25'
-                                    : 'bg-transparent text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 border-transparent'}` },
-                                react_1.default.createElement("div", { className: "flex items-center gap-3 min-w-0" },
-                                    react_1.default.createElement("div", { className: `w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${active
-                                            ? 'bg-white/20 text-white'
-                                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'}` }, item.icon),
-                                    react_1.default.createElement("div", { className: "min-w-0" },
-                                        react_1.default.createElement("div", { className: `text-xs font-bold truncate ${active ? 'text-white' : 'text-slate-900 dark:text-white'}` }, item.title),
-                                        react_1.default.createElement("div", { className: `text-[10px] truncate ${active ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'}` }, item.subtitle))),
-                                item.badge !== undefined && (react_1.default.createElement("span", { className: `text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border shrink-0 ${active
-                                        ? 'bg-white text-emerald-900 border-white'
-                                        : item.badgeStyle ||
-                                            'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'}` }, item.badge))));
-                        }))),
-                (mobileOpen || !isCollapsed) && (react_1.default.createElement("div", { className: "mt-4 p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/80 text-[11px] space-y-1" },
-                    react_1.default.createElement("div", { className: "flex items-center justify-between font-bold text-slate-800 dark:text-slate-200" },
-                        react_1.default.createElement("span", null, "Wazuh SIEM & AI Engine"),
-                        react_1.default.createElement("span", { className: "inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400" },
-                            react_1.default.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" }),
-                            "Connected")),
-                    react_1.default.createElement("div", { className: "text-slate-500 dark:text-slate-400" }, "Human-in-the-Loop Decision Support"))))),
-        react_1.default.createElement("nav", { className: "lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 border-t border-slate-200 dark:border-slate-700 px-2 py-1.5 flex items-center justify-around shadow-lg" }, menuItems.map((item) => {
-            const active = activePage === item.id;
-            return (react_1.default.createElement("button", { key: item.id, type: "button", onClick: () => handleNavigate(item.id), className: `flex flex-col items-center justify-center gap-0.5 px-2.5 py-1.5 rounded-xl min-w-0 flex-1 transition cursor-pointer ${active
-                    ? 'bg-emerald-600 text-white'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}` },
-                react_1.default.createElement("div", { className: "relative" },
-                    item.icon,
-                    item.badge !== undefined && (react_1.default.createElement("span", { className: "absolute -top-1.5 -right-2.5 text-[9px] font-mono font-extrabold px-1 rounded-full bg-rose-500 text-white" }, item.badge))),
-                react_1.default.createElement("span", { className: "text-[10px] font-bold truncate max-w-full" }, item.id === 'dashboard'
-                    ? 'Dashboard'
-                    : item.id === 'workspace'
-                        ? 'Analyze'
-                        : item.id === 'review'
-                            ? 'Review'
-                            : 'Report')));
-        }))));
-};
-exports.Sidebar = Sidebar;
-
-});
 defineMod("./services/api", function(module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -26422,28 +24325,12 @@ exports.getStoredSessionToken = getStoredSessionToken;
 exports.getStoredSessionWorkspaceId = getStoredSessionWorkspaceId;
 exports.clearStoredSessionState = clearStoredSessionState;
 exports.ensureBackendSession = ensureBackendSession;
-exports.verifyPasswordlessEmail = verifyPasswordlessEmail;
-exports.fetchKnownUsers = fetchKnownUsers;
 exports.fetchWorkspaces = fetchWorkspaces;
-exports.createWorkspace = createWorkspace;
-exports.deleteWorkspaceById = deleteWorkspaceById;
-exports.fetchWorkspaceMembers = fetchWorkspaceMembers;
-exports.updateWorkspaceMember = updateWorkspaceMember;
-exports.removeWorkspaceMember = removeWorkspaceMember;
-exports.fetchMyPendingInvitations = fetchMyPendingInvitations;
-exports.fetchWorkspaceInvitations = fetchWorkspaceInvitations;
-exports.createWorkspaceInvitation = createWorkspaceInvitation;
-exports.acceptWorkspaceInvitation = acceptWorkspaceInvitation;
-exports.revokeWorkspaceInvitation = revokeWorkspaceInvitation;
-exports.fetchImportHistory = fetchImportHistory;
 exports.fetchDashboardSummary = fetchDashboardSummary;
-exports.clearTemporaryAlerts = clearTemporaryAlerts;
 exports.fetchAlerts = fetchAlerts;
 exports.submitAnalystDecision = submitAnalystDecision;
-exports.uploadAlertEvidenceImage = uploadAlertEvidenceImage;
-exports.deleteAlertEvidenceImage = deleteAlertEvidenceImage;
 exports.reanalyzeAlert = reanalyzeAlert;
-exports.fetchIncidentReport = fetchIncidentReport;
+exports.clearTemporaryAlerts = clearTemporaryAlerts;
 exports.ingestJsonAlerts = ingestJsonAlerts;
 exports.ingestCsvAlerts = ingestCsvAlerts;
 exports.seedDemoDatasets = seedDemoDatasets;
@@ -26454,6 +24341,36 @@ const SESSION_TOKEN_KEY = 'sentinelai_session_token';
 const SESSION_WORKSPACE_KEY = 'sentinelai_session_workspace_id';
 const SESSION_CLEARED_KEY = 'sentinelai_session_cleared';
 let activeStartPromise = null;
+// --- Internal Request & Session Helpers ---
+function buildScopedQuery(workspaceId, userEmail, extra) {
+    const qs = new URLSearchParams();
+    const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
+    if (scopedWs)
+        qs.set('workspace_id', scopedWs);
+    if (userEmail)
+        qs.set('user_email', userEmail);
+    if (extra) {
+        for (const [k, v] of Object.entries(extra)) {
+            if (v && v !== 'ALL')
+                qs.set(k, v);
+        }
+    }
+    const encoded = qs.toString();
+    return encoded ? `?${encoded}` : '';
+}
+function clearSessionClearedFlag() {
+    try {
+        window.sessionStorage.removeItem(SESSION_CLEARED_KEY);
+    }
+    catch {
+        // ignore storage access restrictions
+    }
+}
+async function throwApiError(res, fallbackMessage) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || fallbackMessage);
+}
+// --- Temporary Session Management ---
 function getStoredSessionToken() {
     try {
         return typeof window !== 'undefined' ? window.sessionStorage.getItem(SESSION_TOKEN_KEY) : null;
@@ -26554,24 +24471,7 @@ async function apiFetch(input, init = {}) {
     }
     return res;
 }
-async function verifyPasswordlessEmail(payload) {
-    const res = await fetch(`${API_BASE}/access/verify-email`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || 'ไม่สามารถยืนยันตัวตนด้วยอีเมลได้');
-    }
-    return res.json();
-}
-async function fetchKnownUsers() {
-    const res = await fetch(`${API_BASE}/users`);
-    if (!res.ok)
-        throw new Error('Failed to load users');
-    return res.json();
-}
+// --- Workspaces & Dashboard ---
 async function fetchWorkspaces(userEmail) {
     try {
         const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
@@ -26584,128 +24484,10 @@ async function fetchWorkspaces(userEmail) {
         return (0, browserFallbackEngine_1.getLocalWorkspaces)();
     }
 }
-async function createWorkspace(payload) {
-    const res = await fetch(`${API_BASE}/workspaces`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || 'ไม่สามารถสร้าง Workspace ได้');
-    }
-    return res.json();
-}
-async function deleteWorkspaceById(workspaceId, userEmail) {
-    const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-    const res = await fetch(`${API_BASE}/workspaces/${encodeURIComponent(workspaceId)}${qs}`, {
-        method: 'DELETE',
-    });
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || 'ไม่สามารถลบ Workspace ได้');
-    }
-    return res.json();
-}
-async function fetchWorkspaceMembers(workspaceId, userEmail) {
-    const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-    const res = await fetch(`${API_BASE}/workspaces/${encodeURIComponent(workspaceId)}/members${qs}`);
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || 'ไม่สามารถดึงรายชื่อสมาชิกได้');
-    }
-    return res.json();
-}
-async function updateWorkspaceMember(workspaceId, memberId, payload, userEmail) {
-    const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-    const res = await fetch(`${API_BASE}/workspaces/${encodeURIComponent(workspaceId)}/members/${memberId}${qs}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || 'ไม่สามารถแก้ไขสิทธิ์สมาชิกได้');
-    }
-    return res.json();
-}
-async function removeWorkspaceMember(workspaceId, memberId, userEmail) {
-    const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-    const res = await fetch(`${API_BASE}/workspaces/${encodeURIComponent(workspaceId)}/members/${memberId}${qs}`, { method: 'DELETE' });
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || 'ไม่สามารถลบสมาชิกออกจากห้องได้');
-    }
-    return res.json();
-}
-async function fetchMyPendingInvitations(userEmail) {
-    const qs = `?user_email=${encodeURIComponent(userEmail)}`;
-    const res = await fetch(`${API_BASE}/my-invitations${qs}`);
-    if (!res.ok)
-        return [];
-    return res.json();
-}
-async function fetchWorkspaceInvitations(workspaceId, userEmail) {
-    const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-    const res = await fetch(`${API_BASE}/workspaces/${encodeURIComponent(workspaceId)}/invitations${qs}`);
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || 'ไม่สามารถดึงรายการคำเชิญได้');
-    }
-    return res.json();
-}
-async function createWorkspaceInvitation(workspaceId, payload, userEmail) {
-    const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-    const res = await fetch(`${API_BASE}/workspaces/${encodeURIComponent(workspaceId)}/invitations${qs}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || 'ไม่สามารถสร้างลิงก์คำเชิญได้');
-    }
-    return res.json();
-}
-async function acceptWorkspaceInvitation(payload) {
-    const res = await fetch(`${API_BASE}/invitations/accept`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || 'ไม่สามารถตอบรับคำเชิญได้');
-    }
-    return res.json();
-}
-async function revokeWorkspaceInvitation(workspaceId, invitationId, userEmail) {
-    const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-    const res = await fetch(`${API_BASE}/workspaces/${encodeURIComponent(workspaceId)}/invitations/${invitationId}${qs}`, { method: 'DELETE' });
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || 'ไม่สามารถยกเลิกคำเชิญได้');
-    }
-    return res.json();
-}
-async function fetchImportHistory(workspaceId, userEmail) {
-    const qs = new URLSearchParams({ workspace_id: workspaceId });
-    if (userEmail)
-        qs.set('user_email', userEmail);
-    const res = await fetch(`${API_BASE}/import-history?${qs.toString()}`);
-    if (!res.ok)
-        throw new Error('Failed to load import history');
-    return res.json();
-}
 async function fetchDashboardSummary(workspaceId, userEmail) {
     try {
-        const qs = new URLSearchParams();
-        const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
-        if (scopedWs)
-            qs.set('workspace_id', scopedWs);
-        if (userEmail)
-            qs.set('user_email', userEmail);
-        const res = await apiFetch(`${API_BASE}/dashboard/summary${qs.toString() ? `?${qs.toString()}` : ''}`);
+        const query = buildScopedQuery(workspaceId, userEmail);
+        const res = await apiFetch(`${API_BASE}/dashboard/summary${query}`);
         if (!res.ok)
             throw new Error('Failed to load dashboard summary');
         return await res.json();
@@ -26714,44 +24496,15 @@ async function fetchDashboardSummary(workspaceId, userEmail) {
         return (0, browserFallbackEngine_1.buildLocalDashboardSummary)((0, browserFallbackEngine_1.loadLocalAlerts)());
     }
 }
-async function clearTemporaryAlerts(workspaceId, userEmail) {
-    try {
-        const qs = new URLSearchParams();
-        const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
-        if (scopedWs)
-            qs.set('workspace_id', scopedWs);
-        if (userEmail)
-            qs.set('user_email', userEmail);
-        const queryStr = qs.toString() ? `?${qs.toString()}` : '';
-        const res = await apiFetch(`${API_BASE}/alerts/clear-temporary${queryStr}`, {
-            method: 'DELETE',
-        });
-        if (!res.ok)
-            throw new Error('ไม่สามารถล้างข้อมูลชั่วคราวได้');
-        clearStoredSessionState(true);
-        return await res.json();
-    }
-    catch {
-        clearStoredSessionState(true);
-        return (0, browserFallbackEngine_1.localClearTemporary)();
-    }
-}
+// --- Alerts, Analysis & Analyst Decisions ---
 async function fetchAlerts(params) {
     try {
-        const qs = new URLSearchParams();
-        const scopedWs = getStoredSessionWorkspaceId() || params?.workspace_id;
-        if (scopedWs)
-            qs.set('workspace_id', scopedWs);
-        if (params?.user_email)
-            qs.set('user_email', params.user_email);
-        if (params?.severity && params.severity !== 'ALL')
-            qs.set('severity', params.severity);
-        if (params?.status && params.status !== 'ALL')
-            qs.set('status', params.status);
-        if (params?.search)
-            qs.set('search', params.search);
-        const url = `${API_BASE}/alerts${qs.toString() ? `?${qs.toString()}` : ''}`;
-        const res = await apiFetch(url);
+        const query = buildScopedQuery(params?.workspace_id, params?.user_email, {
+            severity: params?.severity,
+            status: params?.status,
+            search: params?.search,
+        });
+        const res = await apiFetch(`${API_BASE}/alerts${query}`);
         if (!res.ok)
             throw new Error('Failed to fetch alerts');
         return await res.json();
@@ -26782,46 +24535,12 @@ async function submitAnalystDecision(alertId, payload, userEmail) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
         });
-        if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.detail || 'Failed to submit analyst decision');
-        }
+        if (!res.ok)
+            await throwApiError(res, 'Failed to submit analyst decision');
         return await res.json();
     }
     catch {
         return (0, browserFallbackEngine_1.localSubmitDecision)(alertId, payload);
-    }
-}
-async function uploadAlertEvidenceImage(alertId, payload, userEmail) {
-    try {
-        const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-        const res = await fetch(`${API_BASE}/alerts/${alertId}/evidence-images${qs}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-        });
-        if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.detail || 'ไม่สามารถอัปโหลดรูปภาพหลักฐานได้');
-        }
-        return await res.json();
-    }
-    catch {
-        return (0, browserFallbackEngine_1.localUploadEvidenceImage)(alertId, payload, userEmail);
-    }
-}
-async function deleteAlertEvidenceImage(alertId, imageId, userEmail) {
-    try {
-        const qs = userEmail ? `?user_email=${encodeURIComponent(userEmail)}` : '';
-        const res = await fetch(`${API_BASE}/alerts/${alertId}/evidence-images/${encodeURIComponent(imageId)}${qs}`, { method: 'DELETE' });
-        if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.detail || 'ไม่สามารถลบรูปภาพหลักฐานได้');
-        }
-        return await res.json();
-    }
-    catch {
-        return (0, browserFallbackEngine_1.localDeleteEvidenceImage)(alertId, imageId);
     }
 }
 async function reanalyzeAlert(alertId, userEmail) {
@@ -26830,10 +24549,8 @@ async function reanalyzeAlert(alertId, userEmail) {
         const res = await apiFetch(`${API_BASE}/alerts/${alertId}/reanalyze${qs}`, {
             method: 'POST',
         });
-        if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.detail || 'Failed to re-analyze alert');
-        }
+        if (!res.ok)
+            await throwApiError(res, 'Failed to re-analyze alert');
         return await res.json();
     }
     catch {
@@ -26844,41 +24561,39 @@ async function reanalyzeAlert(alertId, userEmail) {
         return found;
     }
 }
-async function fetchIncidentReport(alertId) {
-    const res = await apiFetch(`${API_BASE}/alerts/${alertId}/report`);
-    if (!res.ok)
-        throw new Error('Failed to generate incident report');
-    return res.json();
+async function clearTemporaryAlerts(workspaceId, userEmail) {
+    try {
+        const query = buildScopedQuery(workspaceId, userEmail);
+        const res = await apiFetch(`${API_BASE}/alerts/clear-temporary${query}`, {
+            method: 'DELETE',
+        });
+        if (!res.ok)
+            throw new Error('ไม่สามารถล้างข้อมูลชั่วคราวได้');
+        clearStoredSessionState(true);
+        return await res.json();
+    }
+    catch {
+        clearStoredSessionState(true);
+        return (0, browserFallbackEngine_1.localClearTemporary)();
+    }
 }
+// --- Ingestion & Public Dataset Seeding ---
 async function ingestJsonAlerts(payload, workspaceId, filename, userEmail) {
     try {
-        const qs = new URLSearchParams();
-        const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
-        if (scopedWs)
-            qs.set('workspace_id', scopedWs);
-        if (filename)
-            qs.set('filename', filename);
-        if (userEmail)
-            qs.set('user_email', userEmail);
-        const res = await apiFetch(`${API_BASE}/alerts/ingest/json${qs.toString() ? `?${qs.toString()}` : ''}`, {
+        const query = buildScopedQuery(workspaceId, userEmail, { filename });
+        const res = await apiFetch(`${API_BASE}/alerts/ingest/json${query}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
         });
-        if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.detail || 'Failed to ingest JSON alert');
-        }
-        try {
-            window.sessionStorage.removeItem(SESSION_CLEARED_KEY);
-        }
-        catch {
-            // ignore
-        }
+        if (!res.ok)
+            await throwApiError(res, 'Failed to ingest JSON alert');
+        clearSessionClearedFlag();
         return await res.json();
     }
     catch (err) {
-        if (err instanceof Error && (err.message.includes('เกินขีดจำกัด') || err.message.includes('cannot be empty'))) {
+        if (err instanceof Error &&
+            (err.message.includes('เกินขีดจำกัด') || err.message.includes('cannot be empty'))) {
             throw err;
         }
         const items = Array.isArray(payload)
@@ -26889,32 +24604,21 @@ async function ingestJsonAlerts(payload, workspaceId, filename, userEmail) {
 }
 async function ingestCsvAlerts(file, workspaceId, userEmail) {
     try {
-        const qs = new URLSearchParams();
-        const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
-        if (scopedWs)
-            qs.set('workspace_id', scopedWs);
-        if (userEmail)
-            qs.set('user_email', userEmail);
+        const query = buildScopedQuery(workspaceId, userEmail);
         const formData = new FormData();
         formData.append('file', file);
-        const res = await apiFetch(`${API_BASE}/alerts/ingest/csv${qs.toString() ? `?${qs.toString()}` : ''}`, {
+        const res = await apiFetch(`${API_BASE}/alerts/ingest/csv${query}`, {
             method: 'POST',
             body: formData,
         });
-        if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.detail || 'Failed to ingest CSV file');
-        }
-        try {
-            window.sessionStorage.removeItem(SESSION_CLEARED_KEY);
-        }
-        catch {
-            // ignore
-        }
+        if (!res.ok)
+            await throwApiError(res, 'Failed to ingest CSV file');
+        clearSessionClearedFlag();
         return await res.json();
     }
     catch (err) {
-        if (err instanceof Error && (err.message.includes('เกินขีดจำกัด') || err.message.includes('รองรับเฉพาะไฟล์'))) {
+        if (err instanceof Error &&
+            (err.message.includes('เกินขีดจำกัด') || err.message.includes('รองรับเฉพาะไฟล์'))) {
             throw err;
         }
         const text = await file.text();
@@ -26936,38 +24640,22 @@ async function ingestCsvAlerts(file, workspaceId, userEmail) {
 }
 async function seedDemoDatasets(workspaceId, userEmail) {
     try {
-        const qs = new URLSearchParams();
-        const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
-        if (scopedWs)
-            qs.set('workspace_id', scopedWs);
-        if (userEmail)
-            qs.set('user_email', userEmail);
-        const res = await apiFetch(`${API_BASE}/alerts/seed-demo${qs.toString() ? `?${qs.toString()}` : ''}`, { method: 'POST' });
-        if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            throw new Error(err.detail || 'Failed to seed demo datasets');
-        }
-        try {
-            window.sessionStorage.removeItem(SESSION_CLEARED_KEY);
-        }
-        catch {
-            // ignore
-        }
+        const query = buildScopedQuery(workspaceId, userEmail);
+        const res = await apiFetch(`${API_BASE}/alerts/seed-demo${query}`, { method: 'POST' });
+        if (!res.ok)
+            await throwApiError(res, 'Failed to seed demo datasets');
+        clearSessionClearedFlag();
         return await res.json();
     }
     catch {
         return (0, browserFallbackEngine_1.localSeedDemo)();
     }
 }
+// --- Session Audit Logs ---
 async function fetchAuditLogs(workspaceId, userEmail) {
     try {
-        const qs = new URLSearchParams();
-        const scopedWs = getStoredSessionWorkspaceId() || workspaceId;
-        if (scopedWs)
-            qs.set('workspace_id', scopedWs);
-        if (userEmail)
-            qs.set('user_email', userEmail);
-        const res = await apiFetch(`${API_BASE}/audit-logs${qs.toString() ? `?${qs.toString()}` : ''}`);
+        const query = buildScopedQuery(workspaceId, userEmail);
+        const res = await apiFetch(`${API_BASE}/audit-logs${query}`);
         if (!res.ok)
             throw new Error('Failed to load audit logs');
         return await res.json();
@@ -27690,6 +25378,54 @@ function buildAlertFromPayload(rawInput, idNum) {
         : iocs.length > 0
             ? 'ตรวจพบตัวบ่งชี้ภายใน/ปกติเท่านั้น (ไม่พบ IOC ที่เป็นอันตรายใน Threat Intel)'
             : 'No IOC indicators were provided in the source alert. External IOC validation was not performed.';
+    const descLower = description.toLowerCase();
+    const combinedLower = `${descLower} ${(commandLine || '').toLowerCase()} ${rawLog.toLowerCase()}`;
+    const ipFlow = srcIp && dstIp
+        ? `จาก IP '${srcIp}' มายัง '${dstIp}'`
+        : srcIp
+            ? `จาก IP ต้นทาง '${srcIp}'`
+            : dstIp
+                ? `ไปยัง IP '${dstIp}'`
+                : '';
+    let plainThaiSummary = `ระบบ ${source} แจ้งเตือนเหตุการณ์บนเครื่อง '${hostname}' (บัญชี '${userLabel}'${ipFlow ? ` ${ipFlow}` : ''}): ${description}`;
+    if (incidentType.startsWith('System Configuration Change') || eventId === '7040' || ruleId === '61104') {
+        const svcName = String(winEventdata.param1 || winEventdata.serviceName || 'บริการของ Windows');
+        const prevStart = String(winEventdata.param2 || 'เดิม');
+        const newStart = String(winEventdata.param3 || 'ใหม่');
+        plainThaiSummary = `มีการเปลี่ยนแปลงรูปแบบการเริ่มต้นทำงานของบริการ '${svcName}' จาก '${prevStart}' เป็น '${newStart}' บนเครื่อง '${hostname}' ซึ่งอาจเกิดจากการอัปเดต Windows หรือการตั้งค่าของผู้ดูแลระบบ และยังไม่ยืนยันว่าเป็นการโจมตี`;
+    }
+    else if (incidentType === 'Security Misconfiguration') {
+        const policyName = String(scaObj.policy || 'เกณฑ์ความปลอดภัยของระบบ');
+        const checkTitle = String(scaCheck.title || description);
+        plainThaiSummary = `พบการตั้งค่าความปลอดภัยบนเครื่อง '${hostname}' ไม่ผ่านตามมาตรฐาน '${policyName}' (${checkTitle}) ทำให้ระดับการป้องกันหรือการเก็บ Log ลดลง ควรปรับแก้ไขตามแนวทางแนะนำ`;
+    }
+    else if (combinedLower.includes('/etc/shadow') || (descLower.includes('sudo') && !descLower.includes('shadow'))) {
+        plainThaiSummary = `พบบัญชี '${userLabel}' บนเครื่อง '${hostname}' เรียกใช้คำสั่ง sudo เพื่อเข้าถึงไฟล์รหัสผ่านระบบ (/etc/shadow) ซึ่งผิดปกติสำหรับบัญชีบริการและเสี่ยงต่อการยึดสิทธิ์ผู้ดูแลระบบ`;
+    }
+    else if (combinedLower.includes('ransomware') || combinedLower.includes('delete shadows') || combinedLower.includes('vssadmin')) {
+        plainThaiSummary = `พบพฤติกรรมต้องสงสัยของแรนซัมแวร์บนเครื่อง '${hostname}' (บัญชี '${userLabel}') โดยมีการสั่งลบข้อมูลสำรองของระบบ (Shadow Copies) เพื่อขัดขวางการกู้คืนไฟล์`;
+    }
+    else if (combinedLower.includes('lsass') || combinedLower.includes('credential dumping') || combinedLower.includes('mimikatz')) {
+        plainThaiSummary = `พบโปรแกรมเข้าถึงหน่วยความจำของระบบยืนยันตัวตน (lsass.exe) บนเครื่อง '${hostname}' ภายใต้บัญชี '${userLabel}' ซึ่งเสี่ยงต่อการขโมยรหัสผ่านหรือสิทธิ์เข้าใช้งานระบบ`;
+    }
+    else if (combinedLower.includes('sql injection') || combinedLower.includes('union select')) {
+        plainThaiSummary = `พบการยิงคำสั่งเจาะระบบฐานข้อมูล (SQL Injection) ${ipFlow || 'จากภายนอก'} เข้ามายังเว็บเซิร์ฟเวอร์ '${hostname}' เพื่อพยายามดึงข้อมูลโดยไม่ได้รับอนุญาต`;
+    }
+    else if (combinedLower.includes('brute force') || combinedLower.includes('failed password')) {
+        plainThaiSummary = `พบการพยายามเดารหัสผ่านเพื่อเข้าใช้งานเครื่อง '${hostname}' ผ่านบัญชี '${userLabel}' ซ้ำ ๆ อย่างต่อเนื่อง ${ipFlow} (แจ้งเตือนโดย ${source})`.replace(/\s{2,}/g, ' ');
+    }
+    else if (combinedLower.includes('lateral movement') || combinedLower.includes('psexec')) {
+        plainThaiSummary = `พบความพยายามเชื่อมต่อเข้ามาควบคุมเครื่อง '${hostname}' ${ipFlow} ผ่านบริการรีโมต (เช่น PsExec/SMB) โดยใช้บัญชี '${userLabel}'`.replace(/\s{2,}/g, ' ');
+    }
+    else if (combinedLower.includes('exfiltration') || combinedLower.includes('dns tunneling')) {
+        plainThaiSummary = `พบการรับส่งข้อมูลหรือสัญญาณเชื่อมต่อไปยัง '${domain || dstIp || 'ปลายทางภายนอก'}' อย่างผิดปกติจากเครื่อง '${hostname}' ซึ่งเสี่ยงต่อการรั่วไหลของข้อมูลองค์กร`;
+    }
+    else if (combinedLower.includes('encodedcommand') || combinedLower.includes('-enc') || (combinedLower.includes('powershell') && combinedLower.includes('downloadstring'))) {
+        plainThaiSummary = `พบการรัน PowerShell แบบซ่อนหน้าต่างหรือเข้ารหัสคำสั่งบนเครื่อง '${hostname}' (บัญชี '${userLabel}') เพื่อดาวน์โหลดหรือสั่งทำงานสคริปต์จากภายนอกอย่างน่าสงสัย`;
+    }
+    else if (combinedLower.includes('port scan') || combinedLower.includes('enumeration')) {
+        plainThaiSummary = `พบการสแกนพอร์ตและสำรวจบริการที่เปิดใช้งานบนเครื่อง '${hostname}' ${ipFlow} ซึ่งมักเป็นขั้นตอนเตรียมการก่อนโจมตี`.replace(/\s{2,}/g, ' ');
+    }
     const analysis = {
         id: idNum,
         risk_score: finalScore,
@@ -27699,7 +25435,7 @@ function buildAlertFromPayload(rawInput, idNum) {
         ioc_results: iocs,
         mitre_mapping: mitre,
         ai_provider: 'Built-in Deterministic Evidence AI Engine',
-        ai_summary: `ตรวจพบเหตุการณ์ '${incidentType}' บนเครื่องเป้าหมาย '${hostname}' (${contextSpan}) โดยระบบตรวจจับ ${source} แจ้งเตือนว่า: ${description}`,
+        ai_summary: plainThaiSummary,
         behavior_analysis: behaviorAnalysis,
         risk_justification: `จัดอยู่ในระดับความเสี่ยง ${severity} — SentinelAI Internal Risk Score: ${finalScore}/100 (คำนวณโดย SentinelAI Rule Engine ไม่ใช่คะแนนจาก Wazuh โดยตรง) เนื่องจาก: ${breakdown
             .map((b) => `${b.factor} (${b.points >= 0 ? `+${b.points}` : b.points} คะแนน)`)
@@ -28191,6 +25927,8 @@ function exportAlertsToCSV(alerts, filenamePrefix = 'SentinelAI-Report') {
     const mediumCount = alerts.filter((a) => a.analysis?.severity === 'MEDIUM').length;
     const lowCount = alerts.filter((a) => (a.analysis?.severity || 'LOW') === 'LOW').length;
     const approvedCount = alerts.filter((a) => a.status === 'APPROVED').length;
+    const escalatedCount = alerts.filter((a) => a.status === 'ESCALATED').length;
+    const rejectedCount = alerts.filter((a) => a.status === 'REJECTED' || a.status === 'FALSE_POSITIVE').length;
     const pendingCount = alerts.filter((a) => a.status === 'PENDING_REVIEW').length;
     const sevStyles = {
         CRITICAL: { bg: '#ffe4e6', color: '#9f1239' },
@@ -28213,8 +25951,6 @@ function exportAlertsToCSV(alerts, filenamePrefix = 'SentinelAI-Report') {
         const sevStyle = sevStyles[severity] || sevStyles.LOW;
         const stStyle = statusStyles[a.status] || { bg: '#f8fafc', color: '#334155' };
         const rowBg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
-        const filledBlocks = Math.round(riskScore / 10);
-        const riskBar = '█'.repeat(Math.max(0, Math.min(10, filledBlocks))) + '░'.repeat(Math.max(0, 10 - filledBlocks));
         const mitreHtml = (an?.mitre_mapping || []).length > 0
             ? (an?.mitre_mapping || [])
                 .map((m) => `<b>${escapeHtml(m.technique_id)}</b> — ${escapeHtml(m.name)}`)
@@ -28230,21 +25966,21 @@ function exportAlertsToCSV(alerts, filenamePrefix = 'SentinelAI-Report') {
         const reviewComment = latestAudit ? latestAudit.comment : '-';
         return `
         <tr style="background:${rowBg};vertical-align:top;">
-          <td style="border:1px solid #cbd5e1;padding:8px;font-family:Consolas,monospace;font-weight:bold;color:#1e3a8a;text-align:center;white-space:nowrap;">${escapeHtml(a.alert_code)}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;background:${stStyle.bg};color:${stStyle.color};font-weight:bold;text-align:center;white-space:nowrap;">${escapeHtml(STATUS_THAI_LABEL[a.status] || a.status)}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;background:${sevStyle.bg};color:${sevStyle.color};font-weight:bold;text-align:center;white-space:nowrap;">${escapeHtml(severity)}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;background:${sevStyle.bg};color:${sevStyle.color};font-weight:bold;text-align:center;white-space:nowrap;">${riskScore} / 100<br/><span style="font-size:10px;letter-spacing:0.5px;">${riskBar}</span></td>
-          <td style="border:1px solid #cbd5e1;padding:8px;font-weight:bold;color:#0f172a;">${escapeHtml(an?.incident_type || a.description)}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;font-family:Consolas,monospace;color:#1e293b;">${escapeHtml(a.hostname || '-')}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;font-family:Consolas,monospace;color:#1e293b;mso-number-format:'\\@';">${escapeHtml(a.src_ip || '-')}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;font-family:Consolas,monospace;color:#1e293b;mso-number-format:'\\@';">${escapeHtml(a.dst_ip || '-')}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;font-family:Consolas,monospace;color:#1e293b;">${escapeHtml(a.username || '-')}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;color:#1e3a8a;font-size:11pt;">${mitreHtml}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;color:#1e293b;line-height:1.45;">${escapeHtml(an?.ai_summary || '-')}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;background:#f0fdf4;color:#064e3b;line-height:1.5;">${remediationHtml}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;font-weight:bold;color:#334155;">${escapeHtml(reviewedBy)}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;color:#334155;">${escapeHtml(reviewComment)}</td>
-          <td style="border:1px solid #cbd5e1;padding:8px;font-family:Consolas,monospace;color:#475569;white-space:nowrap;">${escapeHtml((0, formatDateTime_1.formatThaiDateTimeWithSeconds)(a.timestamp))}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;font-family:Consolas,monospace;font-weight:bold;color:#1e3a8a;text-align:center;white-space:nowrap;">${escapeHtml(a.alert_code)}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;background:${stStyle.bg};color:${stStyle.color};font-weight:bold;text-align:center;white-space:nowrap;">${escapeHtml(STATUS_THAI_LABEL[a.status] || a.status)}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;background:${sevStyle.bg};color:${sevStyle.color};font-weight:bold;text-align:center;white-space:nowrap;">${escapeHtml(severity)}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;background:${sevStyle.bg};color:${sevStyle.color};font-weight:bold;text-align:center;white-space:nowrap;">${riskScore} / 100</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;font-weight:bold;color:#0f172a;text-align:left;">${escapeHtml(an?.incident_type || a.description)}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;font-family:Consolas,monospace;color:#1e293b;text-align:left;">${escapeHtml(a.hostname || '-')}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;font-family:Consolas,monospace;color:#1e293b;text-align:center;white-space:nowrap;mso-number-format:'\\@';">${escapeHtml(a.src_ip || '-')}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;font-family:Consolas,monospace;color:#1e293b;text-align:center;white-space:nowrap;mso-number-format:'\\@';">${escapeHtml(a.dst_ip || '-')}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;font-family:Consolas,monospace;color:#1e293b;text-align:center;">${escapeHtml(a.username || '-')}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;color:#1e3a8a;font-size:10.5pt;text-align:left;">${mitreHtml}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;color:#1e293b;line-height:1.5;text-align:left;">${escapeHtml(an?.ai_summary || '-')}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;background:#f0fdf4;color:#064e3b;line-height:1.55;text-align:left;">${remediationHtml}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;font-weight:bold;color:#334155;text-align:center;">${escapeHtml(reviewedBy)}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;color:#334155;line-height:1.45;text-align:left;">${escapeHtml(reviewComment)}</td>
+          <td style="border:1px solid #cbd5e1;padding:8px 10px;font-family:Consolas,monospace;color:#475569;text-align:center;white-space:nowrap;">${escapeHtml((0, formatDateTime_1.formatThaiDateTimeWithSeconds)(a.timestamp))}</td>
         </tr>`;
     })
         .join('');
@@ -28264,8 +26000,8 @@ function exportAlertsToCSV(alerts, filenamePrefix = 'SentinelAI-Report') {
             <x:DisplayGridlines/>
             <x:FreezePanes/>
             <x:FrozenNoSplit/>
-            <x:SplitHorizontal>6</x:SplitHorizontal>
-            <x:TopRowBottomPane>6</x:TopRowBottomPane>
+            <x:SplitHorizontal>5</x:SplitHorizontal>
+            <x:TopRowBottomPane>5</x:TopRowBottomPane>
           </x:WorksheetOptions>
         </x:ExcelWorksheet>
       </x:ExcelWorksheets>
@@ -28279,49 +26015,70 @@ function exportAlertsToCSV(alerts, filenamePrefix = 'SentinelAI-Report') {
   </style>
 </head>
 <body>
-  <table>
-    <!-- Executive Banner -->
+  <table style="border-collapse:collapse;table-layout:fixed;">
+    <colgroup>
+      <col width="120" style="width:120px;" />
+      <col width="185" style="width:185px;" />
+      <col width="115" style="width:115px;" />
+      <col width="130" style="width:130px;" />
+      <col width="220" style="width:220px;" />
+      <col width="165" style="width:165px;" />
+      <col width="135" style="width:135px;" />
+      <col width="135" style="width:135px;" />
+      <col width="120" style="width:120px;" />
+      <col width="210" style="width:210px;" />
+      <col width="330" style="width:330px;" />
+      <col width="370" style="width:370px;" />
+      <col width="150" style="width:150px;" />
+      <col width="250" style="width:250px;" />
+      <col width="185" style="width:185px;" />
+    </colgroup>
+    <!-- Row 1: Executive Banner -->
     <tr>
-      <td colspan="15" style="background:#1e3a8a;color:#ffffff;font-size:16pt;font-weight:bold;padding:14px 16px;border:1px solid #1e3a8a;">
-        🛡️ SentinelAI — AI-Assisted Security Alert Analysis &amp; Remediation Report
+      <td colspan="15" style="background:#1e3a8a;color:#ffffff;font-size:15pt;font-weight:bold;text-align:left;vertical-align:middle;padding:12px 16px;border:1px solid #1e3a8a;">
+        SentinelAI — AI-Assisted Security Alert Analysis &amp; Remediation Report
       </td>
     </tr>
+    <!-- Row 2: Subtitle -->
     <tr>
-      <td colspan="15" style="background:#eff6ff;color:#1e3a8a;font-size:10.5pt;font-weight:bold;padding:7px 16px;border:1px solid #bfdbfe;">
+      <td colspan="15" style="background:#eff6ff;color:#1e3a8a;font-size:10.5pt;font-weight:bold;text-align:left;vertical-align:middle;padding:8px 16px;border:1px solid #bfdbfe;">
         วันที่ออกรายงาน: ${escapeHtml(nowStr)} &nbsp;|&nbsp; จำนวนเหตุการณ์ทั้งหมด: ${totalCount} รายการ &nbsp;|&nbsp; มาตรฐานการประเมิน: Wazuh Rule Engine + MITRE ATT&amp;CK + Human-in-the-Loop
       </td>
     </tr>
 
-    <!-- Executive KPI Summary Strip -->
+    <!-- Row 3: Executive KPI Summary Strip -->
     <tr>
-      <td colspan="2" style="background:#f1f5f9;color:#0f172a;font-weight:bold;text-align:center;padding:8px;border:1px solid #cbd5e1;">ทั้งหมด (Total)<br/><span style="font-size:14pt;">${totalCount}</span></td>
-      <td colspan="2" style="background:#ffe4e6;color:#9f1239;font-weight:bold;text-align:center;padding:8px;border:1px solid #fda4af;">CRITICAL<br/><span style="font-size:14pt;">${criticalCount}</span></td>
-      <td colspan="2" style="background:#fef3c7;color:#92400e;font-weight:bold;text-align:center;padding:8px;border:1px solid #fcd34d;">HIGH<br/><span style="font-size:14pt;">${highCount}</span></td>
-      <td colspan="2" style="background:#dbeafe;color:#1e3a8a;font-weight:bold;text-align:center;padding:8px;border:1px solid #93c5fd;">MEDIUM<br/><span style="font-size:14pt;">${mediumCount}</span></td>
-      <td colspan="2" style="background:#d1fae5;color:#065f46;font-weight:bold;text-align:center;padding:8px;border:1px solid #6ee7b7;">LOW<br/><span style="font-size:14pt;">${lowCount}</span></td>
-      <td colspan="2" style="background:#dcfce7;color:#166534;font-weight:bold;text-align:center;padding:8px;border:1px solid #86efac;">อนุมัติแล้ว (Approved)<br/><span style="font-size:14pt;">${approvedCount}</span></td>
-      <td colspan="3" style="background:#fef9c3;color:#854d0e;font-weight:bold;text-align:center;padding:8px;border:1px solid #fde047;">รอตรวจสอบ (Pending)<br/><span style="font-size:14pt;">${pendingCount}</span></td>
+      <td colspan="2" style="background:#f1f5f9;color:#0f172a;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #cbd5e1;">ทั้งหมด (Total)<br/><span style="font-size:13pt;">${totalCount}</span></td>
+      <td colspan="1" style="background:#ffe4e6;color:#9f1239;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #fda4af;">CRITICAL<br/><span style="font-size:13pt;">${criticalCount}</span></td>
+      <td colspan="1" style="background:#fef3c7;color:#92400e;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #fcd34d;">HIGH<br/><span style="font-size:13pt;">${highCount}</span></td>
+      <td colspan="2" style="background:#dbeafe;color:#1e3a8a;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #93c5fd;">MEDIUM<br/><span style="font-size:13pt;">${mediumCount}</span></td>
+      <td colspan="2" style="background:#d1fae5;color:#065f46;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #6ee7b7;">LOW<br/><span style="font-size:13pt;">${lowCount}</span></td>
+      <td colspan="2" style="background:#dcfce7;color:#166534;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #86efac;">อนุมัติแล้ว (Approved)<br/><span style="font-size:13pt;">${approvedCount}</span></td>
+      <td colspan="2" style="background:#f3e8ff;color:#6b21a8;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #d8b4fe;">ส่งต่อ IR (Escalated)<br/><span style="font-size:13pt;">${escalatedCount}</span></td>
+      <td colspan="2" style="background:#fee2e2;color:#991b1b;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #fca5a5;">ปฏิเสธ (Rejected)<br/><span style="font-size:13pt;">${rejectedCount}</span></td>
+      <td colspan="1" style="background:#fef9c3;color:#854d0e;font-weight:bold;text-align:center;vertical-align:middle;padding:8px 6px;border:1px solid #fde047;">รอตรวจ (Pending)<br/><span style="font-size:13pt;">${pendingCount}</span></td>
     </tr>
 
-    <tr><td colspan="15" style="height:8px;border:none;"></td></tr>
+    <!-- Row 4: Spacer -->
+    <tr><td colspan="15" style="height:8px;border:none;background:#ffffff;"></td></tr>
 
-    <!-- Table Column Headers -->
-    <tr style="background:#0f172a;color:#ffffff;font-weight:bold;text-align:center;">
-      <th style="border:1px solid #334155;padding:10px 8px;width:110px;">รหัสแจ้งเตือน<br/>(Alert ID)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:160px;">สถานะการอนุมัติ<br/>(Status)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:110px;">ระดับความรุนแรง<br/>(Severity)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:130px;">SentinelAI Internal<br/>Risk Score</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:220px;">ประเภทภัยคุกคาม<br/>(Incident Type)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:150px;">เครื่องเป้าหมาย<br/>(Hostname)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:125px;">Source IP</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:125px;">Destination IP</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:130px;">บัญชีผู้ใช้<br/>(Username)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:210px;">MITRE ATT&amp;CK</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:300px;">สรุปเหตุการณ์จาก AI<br/>(AI Summary)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:340px;">ขั้นตอนการตรวจสอบ / วิธีแก้ไข<br/>(Recommended / Approved Actions)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:150px;">ผู้ตรวจสอบล่าสุด<br/>(Reviewed By)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:220px;">ความคิดเห็นการอนุมัติ<br/>(Approval Comment)</th>
-      <th style="border:1px solid #334155;padding:10px 8px;width:165px;">วันเวลาที่เกิดเหตุ<br/>(Timestamp)</th>
+    <!-- Row 5: Table Column Headers -->
+    <tr style="background:#0f172a;color:#ffffff;font-weight:bold;text-align:center;vertical-align:middle;">
+      <th style="border:1px solid #334155;padding:10px 8px;">รหัสแจ้งเตือน<br/>(Alert ID)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">สถานะการตรวจสอบ<br/>(Status)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">ระดับความรุนแรง<br/>(Severity)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">คะแนนความเสี่ยง<br/>(Risk Score)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">ประเภทภัยคุกคาม<br/>(Incident Type)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">เครื่องเป้าหมาย<br/>(Hostname)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">ต้นทาง<br/>(Source IP)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">ปลายทาง<br/>(Destination IP)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">บัญชีผู้ใช้<br/>(Username)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">กรอบอ้างอิง<br/>(MITRE ATT&amp;CK)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">สรุปเหตุการณ์จาก AI<br/>(AI Summary)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">ขั้นตอนการตรวจสอบ / วิธีแก้ไข<br/>(Remediation Actions)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">ผู้ตรวจสอบล่าสุด<br/>(Reviewed By)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">ความคิดเห็นผู้ตรวจสอบ<br/>(Review Comment)</th>
+      <th style="border:1px solid #334155;padding:10px 8px;">วันเวลาที่เกิดเหตุ<br/>(Timestamp)</th>
     </tr>
 
     <!-- Data Rows -->
@@ -28393,7 +26150,7 @@ function exportPrintableRemediationReport(alertsToExport, reportTitle, summary) 
         const remediationList = an.recommendations
             .map((rec) => `<li style="margin-bottom:6px;padding:8px 12px;background:#ecfdf5;border-left:4px solid #059669;border-radius:6px;font-weight:700;color:#064e3b;word-break:break-word;">${escapeHtml(rec.replace(/^\d+\.\s*/, ''))}</li>`)
             .join('');
-        const isLiveLlm = /^(openai|gemini|ollama):/i.test(an.ai_provider || '');
+        const isLiveLlm = /^(openai|gemini|ollama|qwen):/i.test(an.ai_provider || '');
         const aiModeBadgeText = isLiveLlm
             ? `Live LLM: ${an.ai_provider}`
             : `Deterministic Fallback (Non-LLM: ${an.ai_provider || 'mock-evidence-engine'})`;

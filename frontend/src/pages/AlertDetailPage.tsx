@@ -17,10 +17,7 @@ import { SecurityAlert } from '../types';
 import { SeverityBadge, StatusBadge } from '../components/SeverityBadge';
 import { FloatingToast } from '../components/FloatingToast';
 import { formatThaiDateTime } from '../utils/formatDateTime';
-import {
-  reanalyzeAlert,
-  submitAnalystDecision,
-} from '../services/api';
+import { reanalyzeAlert } from '../services/api';
 import { exportPrintableRemediationReport } from '../utils/reportExporter';
 
 interface AlertDetailPageProps {
@@ -40,14 +37,11 @@ export const AlertDetailPage: React.FC<AlertDetailPageProps> = ({
   alerts,
   selectedAlert,
   userEmail,
-  userRole = 'OWNER',
   onSelectAlert,
   onGoToReview,
   onGoToReports,
   onConfirmed,
-  
 }) => {
-  const [confirming, setConfirming] = useState(false);
   const [reanalyzing, setReanalyzing] = useState(false);
   const [confirmMsg, setConfirmMsg] = useState<string | null>(null);
 
@@ -69,32 +63,6 @@ export const AlertDetailPage: React.FC<AlertDetailPageProps> = ({
 
   const an = activeAlert.analysis;
   const isReviewed = activeAlert.status !== 'PENDING_REVIEW';
-
-  const handleQuickConfirm = async () => {
-    try {
-      setConfirming(true);
-      setConfirmMsg(null);
-      const updated = await submitAnalystDecision(
-        activeAlert.id,
-        {
-          analyst_name: userEmail ? `${userEmail} (${userRole})` : 'Local Operator',
-          action: 'APPROVE_ALERT',
-          comment: 'ตรวจสอบแล้ว พบหลักฐานสอดคล้องกับผลวิเคราะห์ AI',
-          adjusted_severity: an.severity,
-          adjusted_risk_score: an.risk_score,
-        },
-        userEmail
-      );
-      setConfirmMsg(
-        `ยืนยันผลการตรวจสอบ ${updated.alert_code} สำเร็จ (บันทึก APPROVE_ALERT ลงใน Audit Logs แล้ว)`
-      );
-      if (onConfirmed) onConfirmed(updated);
-    } catch (err: unknown) {
-      setConfirmMsg(err instanceof Error ? err.message : 'ไม่สามารถยืนยันผลได้');
-    } finally {
-      setConfirming(false);
-    }
-  };
 
   const handleReanalyze = async () => {
     try {
@@ -121,14 +89,14 @@ export const AlertDetailPage: React.FC<AlertDetailPageProps> = ({
             </span>
             <span
               className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold border whitespace-nowrap ${
-                /^(openai|gemini|ollama):/i.test(an.ai_provider || '')
+                /^(openai|gemini|ollama|qwen):/i.test(an.ai_provider || '')
                   ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/40'
                   : 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-400/40'
               }`}
             >
               {reanalyzing
                 ? 'AI Analysis: Processing...'
-                : /^(openai|gemini|ollama):/i.test(an.ai_provider || '')
+                : /^(openai|gemini|ollama|qwen):/i.test(an.ai_provider || '')
                   ? `Live LLM: ${an.ai_provider}`
                   : `Deterministic Fallback (Non-LLM): ${an.ai_provider || 'mock-evidence-engine'}`}
             </span>
@@ -218,20 +186,7 @@ export const AlertDetailPage: React.FC<AlertDetailPageProps> = ({
               {reanalyzing ? 'กำลังวิเคราะห์...' : 'Analyze (วิเคราะห์ซ้ำ)'}
             </button>
 
-            {/* 2. Quick Approve */}
-            {activeAlert.status === 'PENDING_REVIEW' && (
-              <button
-                type="button"
-                onClick={handleQuickConfirm}
-                disabled={confirming}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                {confirming ? 'กำลังอนุมัติ...' : 'ยืนยันผลด่วน'}
-              </button>
-            )}
-
-            {/* 3. Review */}
+            {/* 2. Review */}
             <button
               type="button"
               onClick={() => onGoToReview(activeAlert)}
@@ -241,7 +196,7 @@ export const AlertDetailPage: React.FC<AlertDetailPageProps> = ({
               Review
             </button>
 
-            {/* 4. Download PDF (เปิดให้ส่งออกเฉพาะหลังตรวจสอบแล้วเท่านั้น) */}
+            {/* 3. Download PDF (เปิดให้ส่งออกเฉพาะหลังตรวจสอบแล้วเท่านั้น) */}
             {isReviewed ? (
               <button
                 type="button"
@@ -258,7 +213,7 @@ export const AlertDetailPage: React.FC<AlertDetailPageProps> = ({
               </button>
             ) : (
               <span
-                title="กรุณากดยืนยันผลด่วนหรือตรวจสอบในหน้า Review ก่อนส่งออกรายงาน"
+                title="กรุณาตรวจสอบและยืนยันผลในหน้า Review ก่อนส่งออกรายงาน"
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 text-xs font-bold whitespace-nowrap select-none"
               >
                 <Lock className="w-3.5 h-3.5 shrink-0" />
