@@ -249,7 +249,7 @@ export function App() {
         darkMode ? 'theme-bg-dark' : 'theme-bg-light'
       } text-slate-900 dark:text-slate-100`}
     >
-      <div className="sylva-shell flex-1 rounded-[20px] sm:rounded-[24px] p-2.5 sm:p-3.5 lg:p-4 flex overflow-visible lg:overflow-hidden relative">
+      <div className="sylva-shell flex-1 rounded-xl sm:rounded-2xl p-2.5 sm:p-4 flex overflow-visible lg:overflow-hidden relative">
         <div className="flex-1 flex flex-col overflow-visible lg:overflow-hidden min-w-0">
           <Header
             darkMode={darkMode}

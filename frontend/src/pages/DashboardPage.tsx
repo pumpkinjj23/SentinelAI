@@ -2,7 +2,7 @@ import React from 'react';
 import {
   ShieldAlert,
   Clock,
-  Sparkles,
+  Terminal,
   ArrowRight,
   Eye,
   UserCheck,
@@ -59,35 +59,36 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   return (
     <div className="space-y-5 pt-1">
-      {/* Hero Banner + Live Attack Simulator + 6-Step Single-Page Workflow */}
-      <div className="sylva-glass-card rounded-[26px] p-6 space-y-5">
-        <div className="space-y-4">
+      {/* Operations Header + Quick Incident Simulation */}
+      <div className="sylva-glass-card p-5 space-y-4">
+        <div className="space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block">
-                Dashboard & Upload — ภาพรวมและนำเข้าข้อมูล (Simple Analysis Workspace)
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400 block">
+                SOC Operations Overview
               </span>
-              <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white mt-0.5 leading-snug">
-                Sentinel<span className="text-emerald-600 dark:text-emerald-400">AI</span> — Simple Analysis Workspace
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white mt-0.5 tracking-tight">
+                ศูนย์ควบคุมและคัดกรองการแจ้งเตือน
               </h1>
-              <p className="text-sm font-medium text-slate-600 dark:text-slate-300 mt-1">
-                นำเข้าเหตุการณ์ (Upload Alert) → เลือกเหตุการณ์ (Select Alert) → เริ่มวิเคราะห์ (Analyze) → ตรวจสอบผล (Review) → ดาวน์โหลดรายงาน (Export Report) → จบการทำงาน (End Session เบื้องหลังอัตโนมัติ)
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
+                นำเข้าไฟล์แจ้งเตือน → วิเคราะห์ความเสี่ยงและหลักฐาน → ตรวจสอบโดยเจ้าหน้าที่ (Review) → ส่งออกรายงาน (PDF / Excel)
               </p>
             </div>
 
             <button
               type="button"
               onClick={onOpenWorkspace}
-              className="px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold shadow-lg shadow-emerald-600/25 transition cursor-pointer inline-flex items-center gap-2 shrink-0"
+              className="px-4 py-2.5 rounded-lg bg-blue-800 hover:bg-blue-700 text-white text-sm font-semibold transition cursor-pointer inline-flex items-center gap-2 shrink-0"
             >
-              <span>ไปที่ Analysis Workspace ({alerts.length} Alerts)</span>
+              <span>เปิด Analysis Workspace ({alerts.length})</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 whitespace-nowrap">
-              <Sparkles className="w-3.5 h-3.5 shrink-0" /> จำลองการโจมตีสดเพื่อทดสอบ AI Analysis (1-Click Demo):
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 whitespace-nowrap">
+              <Terminal className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+              <span>จำลองเหตุการณ์ตัวอย่าง (1-Click Test):</span>
             </div>
             <div className="flex flex-wrap gap-2">
               {SIMULATED_ATTACKS.map((sim, idx) => (
@@ -110,19 +111,19 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       </div>
 
       {/* KPI Row: Semantic Severity Strip + Pending Review (tabular-nums) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
         <button
           type="button"
           onClick={() => onFilterSeverityAndOpenWorkspace('ALL')}
-          className="text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-blue-700 hover:border-blue-600 transition min-w-0 overflow-hidden"
+          className="text-left sylva-glass-card p-4 cursor-pointer border-t-2 border-t-blue-700 hover:border-blue-600 transition min-w-0 overflow-hidden"
         >
-          <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase truncate">
+          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase truncate">
             Total Alerts
           </div>
-          <div className="text-3xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-1">
+          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-1">
             {summary?.total_alerts ?? 0}
           </div>
-          <div className="text-xs font-semibold text-blue-700 dark:text-blue-400 mt-1 flex items-center gap-1">
+          <div className="text-xs font-medium text-blue-700 dark:text-blue-400 mt-1 flex items-center gap-1">
             <ShieldAlert className="w-3.5 h-3.5" /> จำนวนทั้งหมด
           </div>
         </button>
@@ -130,15 +131,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         <button
           type="button"
           onClick={() => onFilterSeverityAndOpenWorkspace('CRITICAL')}
-          className="text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-rose-600 bg-rose-50/40 dark:bg-rose-950/20 hover:border-rose-500 transition min-w-0 overflow-hidden"
+          className="text-left sylva-glass-card p-4 cursor-pointer border-t-2 border-t-rose-600 hover:border-rose-500 transition min-w-0 overflow-hidden"
         >
-          <div className="text-xs font-extrabold text-rose-700 dark:text-rose-400 uppercase truncate">
+          <div className="text-xs font-semibold text-rose-700 dark:text-rose-400 uppercase truncate">
             Critical (วิกฤต)
           </div>
-          <div className="text-3xl font-extrabold font-mono tabular-nums text-rose-600 dark:text-rose-400 mt-1">
+          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400 mt-1">
             {sevCount('CRITICAL')}
           </div>
-          <div className="text-xs font-medium text-slate-600 dark:text-slate-400 mt-1">
+          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             Score 85–100
           </div>
         </button>
@@ -146,12 +147,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         <button
           type="button"
           onClick={() => onFilterSeverityAndOpenWorkspace('HIGH')}
-          className="text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-amber-500 hover:border-amber-500 transition min-w-0 overflow-hidden"
+          className="text-left sylva-glass-card p-4 cursor-pointer border-t-2 border-t-amber-500 hover:border-amber-500 transition min-w-0 overflow-hidden"
         >
-          <div className="text-xs font-extrabold text-amber-700 dark:text-amber-400 uppercase truncate">
+          <div className="text-xs font-semibold text-amber-700 dark:text-amber-400 uppercase truncate">
             High (สูง)
           </div>
-          <div className="text-3xl font-extrabold font-mono tabular-nums text-amber-600 dark:text-amber-400 mt-1">
+          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 mt-1">
             {sevCount('HIGH')}
           </div>
           <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -162,12 +163,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         <button
           type="button"
           onClick={() => onFilterSeverityAndOpenWorkspace('MEDIUM')}
-          className="text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-sky-600 hover:border-sky-500 transition min-w-0 overflow-hidden"
+          className="text-left sylva-glass-card p-4 cursor-pointer border-t-2 border-t-sky-600 hover:border-sky-500 transition min-w-0 overflow-hidden"
         >
-          <div className="text-xs font-extrabold text-sky-700 dark:text-sky-400 uppercase truncate">
+          <div className="text-xs font-semibold text-sky-700 dark:text-sky-400 uppercase truncate">
             Medium (ปานกลาง)
           </div>
-          <div className="text-3xl font-extrabold font-mono tabular-nums text-sky-600 dark:text-sky-400 mt-1">
+          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-sky-600 dark:text-sky-400 mt-1">
             {sevCount('MEDIUM')}
           </div>
           <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -178,12 +179,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         <button
           type="button"
           onClick={() => onFilterSeverityAndOpenWorkspace('LOW')}
-          className="text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-emerald-600 hover:border-emerald-500 transition min-w-0 overflow-hidden"
+          className="text-left sylva-glass-card p-4 cursor-pointer border-t-2 border-t-emerald-600 hover:border-emerald-500 transition min-w-0 overflow-hidden"
         >
-          <div className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400 uppercase truncate">
+          <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 uppercase truncate">
             Low (ต่ำ)
           </div>
-          <div className="text-3xl font-extrabold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">
+          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">
             {sevCount('LOW')}
           </div>
           <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -194,15 +195,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         <button
           type="button"
           onClick={onOpenReview}
-          className="text-left sylva-glass-card rounded-[20px] p-4 cursor-pointer border-t-4 border-t-amber-600 hover:border-amber-500 transition min-w-0 overflow-hidden"
+          className="text-left sylva-glass-card p-4 cursor-pointer border-t-2 border-t-amber-600 hover:border-amber-500 transition min-w-0 overflow-hidden"
         >
-          <div className="text-xs font-extrabold text-amber-700 dark:text-amber-300 uppercase truncate">
+          <div className="text-xs font-semibold text-amber-700 dark:text-amber-300 uppercase truncate">
             รอการตรวจสอบ
           </div>
-          <div className="text-3xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-1">
+          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-1">
             {summary?.pending_review_count ?? 0}
           </div>
-          <div className="text-xs font-semibold text-amber-700 dark:text-amber-400 mt-1 flex items-center gap-1">
+          <div className="text-xs font-medium text-amber-700 dark:text-amber-400 mt-1 flex items-center gap-1">
             <Clock className="w-3.5 h-3.5" /> ไปหน้า Review →
           </div>
         </button>

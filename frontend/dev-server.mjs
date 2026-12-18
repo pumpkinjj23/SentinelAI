@@ -116,7 +116,7 @@ const INDEX_HTML = `<!doctype html>
     <title>SentinelAI — AI-Assisted Security Alert Analysis & Rule-Based Risk Prioritization</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
       tailwind.config = {
@@ -124,8 +124,8 @@ const INDEX_HTML = `<!doctype html>
         theme: {
           extend: {
             fontFamily: {
-              sans: ['Plus Jakarta Sans', 'Noto Sans Thai', 'Inter', 'sans-serif'],
-              mono: ['Fira Code', 'JetBrains Mono', 'Consolas', 'monospace'],
+              sans: ['Inter', 'Noto Sans Thai', 'system-ui', 'sans-serif'],
+              mono: ['Fira Code', 'Consolas', 'monospace'],
             },
             maxWidth: {
               '9xl': '96rem',
@@ -137,17 +137,17 @@ const INDEX_HTML = `<!doctype html>
     <style>
       :root {
         --sylva-ease: cubic-bezier(0.22, 1, 0.36, 1);
-        --color-primary: #1d4ed8;
-        --color-primary-hover: #1e40af;
+        --color-primary: #1e40af;
+        --color-primary-hover: #1d4ed8;
         --color-surface-light: #ffffff;
-        --color-canvas-light: #f4f7fb;
-        --color-border-light: #cbd5e1;
-        --color-surface-dark: #11182c;
-        --color-canvas-dark: #0a0f1e;
-        --color-border-dark: rgba(59, 130, 246, 0.22);
+        --color-canvas-light: #f8fafc;
+        --color-border-light: #e2e8f0;
+        --color-surface-dark: #111827;
+        --color-canvas-dark: #090d16;
+        --color-border-dark: rgba(148, 163, 184, 0.16);
       }
       body {
-        font-family: 'Plus Jakarta Sans', 'Noto Sans Thai', 'Inter', system-ui, sans-serif;
+        font-family: 'Inter', 'Noto Sans Thai', system-ui, sans-serif;
         overflow-x: clip;
         -webkit-overflow-scrolling: touch;
         overscroll-behavior-y: none;
@@ -184,99 +184,80 @@ const INDEX_HTML = `<!doctype html>
       /* Mobile GPU Stability */
       @media (max-width: 1023px) {
         .theme-bg-dark {
-          background-image: linear-gradient(180deg, #070d1d 0%, #0a1226 100%) !important;
+          background-color: #090d16 !important;
         }
         .theme-bg-light {
-          background-image: linear-gradient(180deg, #f4f7fb 0%, #eaf0f8 100%) !important;
+          background-color: #f8fafc !important;
         }
         .sylva-glass-card {
           transition: none !important;
         }
       }
 
-      /* Precision Cobalt & Slate Canvas (SOC Operations Shell) */
+      /* Minimal Swiss Operations Canvas (Clean, non-distracting enterprise surfaces) */
       .theme-bg-dark {
-        background-color: #070c1a;
-        background-image:
-          radial-gradient(circle at 14% 6%, rgba(37, 99, 235, 0.18) 0px, transparent 42%),
-          radial-gradient(circle at 86% 12%, rgba(56, 189, 248, 0.10) 0px, transparent 40%),
-          linear-gradient(180deg, #070c1a 0%, #0b1224 55%, #070c1a 100%);
+        background-color: #090d16;
       }
 
       .theme-bg-light {
-        background-color: #f1f5fa;
-        background-image:
-          radial-gradient(at 10% 8%, rgba(29, 78, 216, 0.06) 0px, transparent 44%),
-          radial-gradient(at 90% 10%, rgba(14, 165, 233, 0.05) 0px, transparent 42%),
-          linear-gradient(180deg, #f4f7fb 0%, #e9eff7 100%);
+        background-color: #f8fafc;
       }
 
-      /* App Shell & Elevated Cards */
+      /* App Shell & Elevated Swiss Cards */
       .sylva-shell {
-        background: rgba(10, 15, 30, 0.96);
-        border: 1px solid rgba(59, 130, 246, 0.20);
-        box-shadow: 0 20px 56px -12px rgba(0, 0, 0, 0.68);
+        background: #0d1320;
+        border: 1px solid rgba(148, 163, 184, 0.14);
+        box-shadow: 0 4px 24px -4px rgba(0, 0, 0, 0.45);
       }
       html:not(.dark) .sylva-shell {
-        background: rgba(255, 255, 255, 0.98);
-        border: 1px solid #cbd5e1;
-        box-shadow: 0 16px 40px -12px rgba(15, 23, 42, 0.08);
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 8px 24px -8px rgba(15, 23, 42, 0.06);
       }
 
       .sylva-glass-card {
-        background: linear-gradient(180deg, rgba(17, 24, 44, 0.96) 0%, rgba(12, 18, 34, 0.98) 100%);
+        background: #111827;
         border: 1px solid rgba(148, 163, 184, 0.16);
-        box-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.42);
-        transition: border-color 0.2s var(--sylva-ease), box-shadow 0.2s var(--sylva-ease);
+        border-radius: 12px !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+        transition: border-color 0.15s var(--sylva-ease), box-shadow 0.15s var(--sylva-ease);
       }
       .sylva-glass-card:hover {
-        border-color: rgba(56, 189, 248, 0.34);
+        border-color: rgba(96, 165, 250, 0.32);
       }
       html:not(.dark) .sylva-glass-card {
         background: #ffffff;
-        border: 1px solid #dbe4f0;
-        box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.05);
+        border: 1px solid #e2e8f0;
+        border-radius: 12px !important;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
       }
       html:not(.dark) .sylva-glass-card:hover {
-        border-color: rgba(29, 78, 216, 0.35);
+        border-color: #cbd5e1;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
       }
 
-      /* Deep Navy Blue Primary Accent Harmonization (#1e3a8a / #1e40af)
-         Keeps Severity badges (CRITICAL=Red, HIGH=Amber, MEDIUM=Blue, LOW=Green) crisp & distinct
-         while unifying all primary UI buttons, active nav, and highlights into Deep Navy Blue. */
+      /* Primary Cobalt Action Tokens (#1e40af) while keeping semantic Emerald status badges intact */
       html:not(.dark) .bg-emerald-600,
       html:not(.dark) .hover\\:bg-emerald-600:hover,
       html:not(.dark) .bg-sky-600,
       html:not(.dark) .hover\\:bg-sky-600:hover {
-        background-color: #1e3a8a !important;
+        background-color: #1e40af !important;
       }
       html:not(.dark) .hover\\:bg-emerald-500:hover,
       html:not(.dark) .hover\\:bg-sky-500:hover {
-        background-color: #1e40af !important;
+        background-color: #1d4ed8 !important;
       }
       html:not(.dark) .border-emerald-500,
       html:not(.dark) .hover\\:border-emerald-500:hover,
       html:not(.dark) .focus\\:border-emerald-500:focus {
-        border-color: #1e3a8a !important;
+        border-color: #1e40af !important;
       }
       html:not(.dark) .border-emerald-500\\/40,
       html:not(.dark) .border-emerald-500\\/35 {
-        border-color: rgba(30, 58, 138, 0.35) !important;
-      }
-      html:not(.dark) .text-emerald-700,
-      html:not(.dark) .text-emerald-600 {
-        color: #1e3a8a !important;
-      }
-      html:not(.dark) .bg-emerald-50,
-      html:not(.dark) .bg-emerald-50\\/70,
-      html:not(.dark) .hover\\:bg-emerald-50:hover {
-        background-color: #eff6ff !important;
-      }
-      html:not(.dark) .border-emerald-200 {
-        border-color: #bfdbfe !important;
+        border-color: #cbd5e1 !important;
       }
 
-      /* Dark Mode Deep Royal Navy Accents */
+      /* Dark Mode Cobalt Primary Actions */
       html.dark .bg-emerald-600,
       html.dark .hover\\:bg-emerald-600:hover,
       html.dark .bg-sky-600,
@@ -285,7 +266,7 @@ const INDEX_HTML = `<!doctype html>
       }
       html.dark .hover\\:bg-emerald-500:hover,
       html.dark .hover\\:bg-sky-500:hover {
-        background-color: #1d4ed8 !important;
+        background-color: #2563eb !important;
       }
       html.dark .border-emerald-500,
       html.dark .hover\\:border-emerald-500:hover,
@@ -294,17 +275,7 @@ const INDEX_HTML = `<!doctype html>
       }
       html.dark .border-emerald-500\\/40,
       html.dark .border-emerald-500\\/35 {
-        border-color: rgba(59, 130, 246, 0.4) !important;
-      }
-      html.dark .dark\\:text-emerald-400,
-      html.dark .text-emerald-400 {
-        color: #60a5fa !important;
-      }
-      html.dark .shadow-emerald-600\\/25,
-      html.dark .shadow-emerald-600\\/20,
-      html.dark .shadow-emerald-600\\/30,
-      html.dark .shadow-emerald-500\\/20 {
-        --tw-shadow-color: rgba(30, 58, 138, 0.45) !important;
+        border-color: rgba(148, 163, 184, 0.22) !important;
       }
 
       /* Ensure <select> options are always readable in both Dark and Light mode */
@@ -325,10 +296,10 @@ const INDEX_HTML = `<!doctype html>
       .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
       ::-webkit-scrollbar { width: 6px; height: 6px; }
       ::-webkit-scrollbar-track { background: transparent; }
-      ::-webkit-scrollbar-thumb { background: rgba(30, 58, 138, 0.48); border-radius: 9999px; }
+      ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.35); border-radius: 9999px; }
     </style>
   </head>
-  <body class="antialiased selection:bg-emerald-500 selection:text-white">
+  <body class="antialiased selection:bg-blue-700 selection:text-white">
     <div id="root"></div>
     <script src="./app.bundle.js?v=${BUILD_VERSION}"></script>
   </body>

@@ -96,11 +96,11 @@ export const Header: React.FC<HeaderProps> = ({
     : alerts.slice(0, 6);
 
   return (
-    <header className="sylva-glass-card rounded-[18px] sm:rounded-[20px] px-3 sm:px-5 py-2.5 sm:py-3 mb-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3 z-20 shrink-0">
-      {/* Left: Brand, Online Status & Notification */}
+    <header className="sylva-glass-card px-3 sm:px-4 py-2.5 mb-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3 z-20 shrink-0">
+      {/* Left: Brand & Online Status */}
       <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-950 to-blue-800 flex items-center justify-center shadow-sm shadow-blue-900/30 shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-blue-900 dark:bg-blue-800 border border-blue-800/80 flex items-center justify-center shrink-0">
             <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
               <path
                 d="M12 2L4 5.5V11.5C4 16.8 7.4 21.6 12 23C16.6 21.6 20 16.8 20 11.5V5.5L12 2Z"
@@ -111,10 +111,10 @@ export const Header: React.FC<HeaderProps> = ({
               <circle cx="12" cy="11.5" r="2.5" fill="#ffffff" />
             </svg>
           </div>
-          <span className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">
-            Sentinel<span className="text-emerald-600 dark:text-emerald-400">AI</span>
-            <span className="hidden xl:inline font-medium text-xs text-slate-500 dark:text-slate-400 ml-1.5">
-              · AI-Assisted Security Alert Analysis
+          <span className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+            Sentinel<span className="text-blue-700 dark:text-blue-400">AI</span>
+            <span className="hidden xl:inline font-normal text-xs text-slate-500 dark:text-slate-400 ml-2 pl-2 border-l border-slate-200 dark:border-slate-700">
+              SOC Alert Triage Console
             </span>
           </span>
         </div>
