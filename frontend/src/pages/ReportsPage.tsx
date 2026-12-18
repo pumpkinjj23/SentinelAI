@@ -37,8 +37,6 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
     { id: string; timestamp: string; format: 'PDF' | 'CSV'; title: string; count: number }[]
   >([]);
 
-  if (!summary) return null;
-
   const filteredByTimeAlerts = useMemo(() => {
     return alerts.filter((a) => {
       if (reportCategory === 'HIGH_RISK') {
@@ -60,6 +58,16 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
     });
     return Object.entries(counts).map(([source, count]) => ({ source, count }));
   }, [alerts]);
+
+  if (!summary) {
+    return (
+      <div className="sylva-glass-card p-8 text-center">
+        <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+          ยังไม่มีข้อมูลสรุปสำหรับสร้างรายงาน กรุณานำเข้าข้อมูล Security Alerts ก่อน
+        </p>
+      </div>
+    );
+  }
 
   const recordExport = (format: 'PDF' | 'CSV', title: string, count: number) => {
     setExportHistory((prev) => [
